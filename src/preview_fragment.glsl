@@ -25,7 +25,21 @@ vec2 boxUV() {
     return p.zy;
 }
 
-void main(){
+uniform int uSmoke;
+uniform float uAlpha;
+uniform float uTime;
+
+void main() {
+    if (uSmoke == 1) {
+        vec2 uv = vUV;
+        float wave = sin(uv.y * 10.0 - uTime * 4.5) * 0.055 * (0.3 + uv.y);
+        uv.x = clamp(uv.x + wave, 0.0, 1.0);
+        vec4 texel = texture(uTexture, uv);
+        if (texel.a < 0.5) discard;
+        FragColor = vec4(texel.rgb * uColor, uAlpha);
+        return;
+    }
+
     vec3 n=normalize(vWorldNormal);
     vec3 l=normalize(uSunDirection);
     vec3 v=normalize(uCameraPosition-vWorldPos);

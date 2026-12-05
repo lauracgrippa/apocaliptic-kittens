@@ -118,9 +118,11 @@ GLuint load_texture(const char* file) {
 
 // Render objects reuse the mesh data while each instance has an independent Model matrix.
 struct Render {
-    GLuint program=0, groundTex=0, brickTex=0, metalTex=0;
+    GLuint program=0, groundTex=0, brickTex=0, metalTex=0, smokeTex=0;
     Mesh cube,sphere,chadSkin,chadHair,chadTank,chadShort;
-    GLint uModel=-1,uColor=-1,uTextured=-1,uTile=-1,uBoxUV=-1,uObjectScale=-1;
+    GLuint quadVao=0, quadVbo=0;
+    GLint uModel=-1,uColor=-1,uTextured=-1,uTile=-1,uBoxUV=-1,uObjectScale=-1,uAlpha=-1,uSmoke=-1,uTime=-1;
+    glm::vec3 currentCam{0,1,10};
     bool init(){
         program=create_program();if(!program)return false;
         if(!cube.load("../../data/cube.obj")||!sphere.load("../../data/sphere.obj")||
@@ -133,12 +135,69 @@ struct Render {
         uModel=glGetUniformLocation(program,"uModel");uColor=glGetUniformLocation(program,"uColor");
         uTextured=glGetUniformLocation(program,"uTextured");uTile=glGetUniformLocation(program,"uTile");
         uBoxUV=glGetUniformLocation(program,"uBoxUV");uObjectScale=glGetUniformLocation(program,"uObjectScale");
+        uAlpha=glGetUniformLocation(program,"uAlpha");uSmoke=glGetUniformLocation(program,"uSmoke");uTime=glGetUniformLocation(program,"uTime");
+        glUniform1f(uAlpha,1.f);glUniform1i(uSmoke,0);
         glUniform1i(glGetUniformLocation(program,"uTexture"),0);
         glUniform3f(glGetUniformLocation(program,"uSunDirection"),-.45f,.82f,.18f);
-        return groundTex&&brickTex&&metalTex;
+        // Quad plano (-0.5..0.5) para particulas de fumaca
+        float qv[]={
+            -.5f,-.5f,0, 0,0,  .5f,-.5f,0, 1,0,  .5f, .5f,0, 1,1,
+            -.5f,-.5f,0, 0,0,  .5f, .5f,0, 1,1, -.5f, .5f,0, 0,1
+        };
+        glGenVertexArrays(1,&quadVao);glGenBuffers(1,&quadVbo);
+        glBindVertexArray(quadVao);glBindBuffer(GL_ARRAY_BUFFER,quadVbo);
+        glBufferData(GL_ARRAY_BUFFER,sizeof(qv),qv,GL_STATIC_DRAW);
+        glEnableVertexAttribArray(0);glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,5*sizeof(float),(void*)0);
+        glEnableVertexAttribArray(2);glVertexAttribPointer(2,2,GL_FLOAT,GL_FALSE,5*sizeof(float),(void*)(3*sizeof(float)));
+        glBindVertexArray(0);
+                // Textura pixel-art 48x64 de pluma de fumaca em espiral (funil invertido com contorno nitido)
+        constexpr int SW=48, SH=64;
+        std::vector<int> grid(SW*SH, 0);
+        auto inPlume = [&](int px, int py) -> bool {
+            float v = (py + 0.5f) / float(SH);
+            if (v < 0.03f || v > 0.97f) return false;
+            float center = 0.50f + 0.14f * std::sin(v * 11.5f - 0.6f) * (1.0f - 0.25f * v);
+            float lobes = 1.0f + 0.28f * std::sin(v * 16.0f + 0.4f);
+            float halfW = (0.04f + 0.36f * std::pow(v, 0.85f)) * lobes;
+            if (v > 0.86f) {
+                float topT = (v - 0.86f) / 0.11f;
+                halfW *= std::sqrt(std::max(0.0f, 1.0f - topT * topT));
+            }
+            float u = (px + 0.5f) / float(SW);
+            return std::abs(u - center) <= halfW;
+        };
+        for(int y=0;y<SH;y++)for(int x=0;x<SW;x++){
+            if(!inPlume(x,y)) continue;
+            bool edge = !inPlume(x-1,y) || !inPlume(x+1,y) || !inPlume(x,y-1) || !inPlume(x,y+1);
+            if(edge) { grid[y*SW+x] = 1; continue; }
+            float v = (y + 0.5f) / float(SH);
+            float u = (x + 0.5f) / float(SW);
+            float fold = std::sin(v * 17.0f + u * 8.0f);
+            if(fold > 0.35f) grid[y*SW+x] = 3;
+            else if(fold < -0.35f) grid[y*SW+x] = 4;
+            else grid[y*SW+x] = 2;
+        }
+        std::vector<unsigned char> pix(SW*SH*4, 0);
+        for(int i=0;i<SW*SH;i++){
+            int c = grid[i];
+            if(c == 0) continue;
+            unsigned char r=0,g=0,b=0;
+            if(c == 1)      { r=28;  g=58;  b=24;  }
+            else if(c == 2) { r=110; g=215; b=88;  }
+            else if(c == 3) { r=175; g=255; b=130; }
+            else            { r=68;  g=155; b=56;  }
+            pix[i*4+0]=r; pix[i*4+1]=g; pix[i*4+2]=b; pix[i*4+3]=255;
+        }
+        glGenTextures(1,&smokeTex);glBindTexture(GL_TEXTURE_2D,smokeTex);
+        glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA,SW,SH,0,GL_RGBA,GL_UNSIGNED_BYTE,pix.data());
+        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
+        return groundTex&&brickTex&&metalTex&&smokeTex;
     }
     void begin(const glm::mat4& view,const glm::mat4& projection,const glm::vec3& cam){
-        glUseProgram(program);
+        currentCam=cam;glUseProgram(program);glUniform1i(uSmoke,0);glUniform1f(uAlpha,1.f);
         glUniformMatrix4fv(glGetUniformLocation(program,"uView"),1,GL_FALSE,glm::value_ptr(view));
         glUniformMatrix4fv(glGetUniformLocation(program,"uProjection"),1,GL_FALSE,glm::value_ptr(projection));
         glUniform3fv(glGetUniformLocation(program,"uCameraPosition"),1,glm::value_ptr(cam));
@@ -161,11 +220,24 @@ struct Render {
     void ball(glm::mat4 parent,glm::vec3 local,glm::vec3 size,glm::vec3 color)const{
         draw(sphere,cg::model(parent,local,size),color);
     }
+    void smokePlume(glm::vec3 worldPos,float width,float height,float timePhase,glm::vec3 tint,float alpha)const{
+        glm::vec3 toCam=currentCam-worldPos;toCam.y=0;
+        float yaw=glm::length(toCam)>.001f?std::atan2(toCam.x,toCam.z):0.f;
+        glm::mat4 m=cg::translate(worldPos)*cg::rotate_y(yaw)*cg::scale({width,height,1.f});
+        glUniformMatrix4fv(uModel,1,GL_FALSE,glm::value_ptr(m));
+        glUniform3fv(uColor,1,glm::value_ptr(tint));
+        glUniform1f(uAlpha,alpha);
+        glUniform1f(uTime,timePhase);
+        glUniform1i(uSmoke,1);
+        glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,smokeTex);
+        glBindVertexArray(quadVao);glDrawArrays(GL_TRIANGLES,0,6);glBindVertexArray(0);
+        glUniform1i(uSmoke,0);glUniform1f(uAlpha,1.f);
+    }
     void destroy(){
       cube.destroy();sphere.destroy();chadSkin.destroy();chadHair.destroy();chadTank.destroy();chadShort.destroy();
       if(groundTex)glDeleteTextures(1,&groundTex);
       if(brickTex)glDeleteTextures(1,&brickTex);
-      if(metalTex)glDeleteTextures(1,&metalTex);
+      if(metalTex)glDeleteTextures(1,&metalTex);if(smokeTex)glDeleteTextures(1,&smokeTex);if(quadVbo)glDeleteBuffers(1,&quadVbo);if(quadVao)glDeleteVertexArrays(1,&quadVao);
       if(program)glDeleteProgram(program);
     }
 };
@@ -236,7 +308,23 @@ struct Chad {
         r.draw(r.chadHair,  root, {.25f,.16f,.10f});
         r.draw(r.chadTank,  root, {.18f,.19f,.21f});
         r.draw(r.chadShort, root, {.92f,.93f,.95f});
-        r.ball(glm::mat4(1),pos+glm::vec3(0,2.55f+.09f*std::sin(t*3),0),
+        // Fedor do Chad: plumas pixel-art em espiral subindo da cintura (y=0.95) ate acima da cabeca (y=2.95)
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
+        glDepthMask(GL_FALSE);
+        glDisable(GL_CULL_FACE);
+        for(int i=0;i<3;i++){
+            float ang = t*1.4f + i*(2.f*PI/3.f);
+            float rad = 0.28f;
+            float bobY = 0.08f * std::sin(t*2.6f + i*2.1f);
+            glm::vec3 base = pos + glm::vec3(std::cos(ang)*rad, 1.92f + bobY, std::sin(ang)*rad);
+            float w = (i==1 ? -0.95f : 0.95f);
+            r.smokePlume(base, w, 1.95f, t + i*1.7f, {0.95f, 1.0f, 0.90f}, 0.42f);
+        }
+        glEnable(GL_CULL_FACE);
+        glDepthMask(GL_TRUE);
+        glDisable(GL_BLEND);
+        r.ball(glm::mat4(1),pos+glm::vec3(0,2.95f+.09f*std::sin(t*3),0),
           {.13f,.13f,.13f},{1.f,.12f,.12f});
     }
 };
@@ -330,11 +418,11 @@ struct Game {
   Drone drone;std::vector<Projectile> shots;std::vector<Particle> particles;
   std::vector<WallAABB> walls=makeWalls();
   int life=9,saved=0;float time=0,attackCooldown=0,sonicCooldown=0,attackVisual=0,damageVisual=0;
-  bool won=false,lost=false;unsigned int particleSeed=713;
+  bool won=false,lost=false,fedorDetectado=false;unsigned int particleSeed=713;
   Game(){reset();}
   void reset(){
     cat=Cat{};life=9;saved=0;time=0;attackCooldown=0;sonicCooldown=0;
-    attackVisual=0;damageVisual=0;won=lost=false;drone=Drone{};shots.clear();particles.clear();
+    attackVisual=0;damageVisual=0;won=lost=fedorDetectado=false;drone=Drone{};shots.clear();particles.clear();
     betas={{{3.8f,0,-6.5f},3,false,0},{{-3.4f,0,-16.f},3,false,0},{{3.5f,0,-24.f},3,false,0}};
     chads={
       {{.2f,0,-5.1f},{.2f,0,-5.1f},{-2.f,0,-5.1f},{2.1f,0,-10.f},1.65f},
@@ -377,7 +465,7 @@ struct Game {
     }
   }
   void miau(float yaw,float pitch){
-    if(ended()||sonicCooldown>0)return;
+    if(ended()||!fedorDetectado||sonicCooldown>0)return;
     sonicCooldown=.62f;attackVisual=.22f;
     glm::vec3 d=cg::forward(yaw,pitch);
     shots.push_back({cat.pos+glm::vec3(0,.78f,0)+d*.52f,d*17.f,1.8f});
@@ -387,7 +475,13 @@ struct Game {
     sonicCooldown=std::max(0.f,sonicCooldown-dt);
     attackVisual=std::max(0.f,attackVisual-dt);
     damageVisual=std::max(0.f,damageVisual-dt);
-    if(ended())return;
+    if(ended()){fedorDetectado=false;return;}
+    fedorDetectado=false;
+    for(const auto& ch:chads){
+      if(!ch.alive())continue;
+      glm::vec2 catXZ(cat.pos.x,cat.pos.z), chadXZ(ch.pos.x,ch.pos.z);
+      if(glm::distance(catXZ,chadXZ)<=5.0f){fedorDetectado=true;break;}
+    }
     if(glm::length(move)>.01f){
        move=glm::normalize(move);float speed=sprint?6.2f:3.75f;
        cat.pos=slideAgainstWalls(cat.pos,move*speed*dt,.35f,walls);
@@ -590,8 +684,14 @@ void drawHUD(Overlay& o,const Input& state){
  o.text(277,348,"TEO",1,.93f,.80f,.65f);
  o.text(395,306,"CHADS",2,.74f,.71f,.65f);
  o.text(417,325,std::to_string(g.aliveChads()),3,1.f,.35f,.28f);
+ if(g.fedorDetectado&&!g.ended()){
+   o.rect(182,94,276,24,.07f,.24f,.09f,.88f);
+   o.text(192,100,"FEDOR CHAD DETECTADO",2,.45f,1.f,.42f);
+ }
  o.text(533,306,"MIAU",2,.75f,.72f,.63f);
- o.text(542,325,g.sonicCooldown>0?"...":"OK",3,.39f,.83f,.95f);
+ if(!g.fedorDetectado)o.text(529,325,"BLOQ",3,.45f,.45f,.48f);
+ else if(g.sonicCooldown>0)o.text(542,325,"...",3,.95f,.82f,.32f);
+ else o.text(542,325,"OK",3,.39f,.83f,.95f);
  if(g.nearRescue()&&!g.ended()){
    o.rect(218,240,208,25,.12f,.15f,.13f,.88f);
    o.text(231,246,"E  RESGATAR",2,.64f,1.f,.63f);
@@ -646,7 +746,20 @@ int main(int argc,char**argv){
    test.cat.pos=test.betas[1].pos;test.rescue();
    if(test.saved!=2||!test.won)return 43;
    Drone d;d.update(.01f);if(d.pos.y<3.f||d.pos.y>7.f)return 44;
-   std::cout<<"OK: colisoes, resgates, condicao de vitoria e Bezier.\n";
+   Game smellTest;
+   smellTest.cat.pos={0,0,8}; smellTest.chads[0].pos={0,0,-5};
+   smellTest.update(0.016f,{0,0,0},false,0);
+   if(smellTest.fedorDetectado)return 45;
+   smellTest.cat.pos={0,0,-1};
+   smellTest.update(0.016f,{0,0,0},false,0);
+   if(!smellTest.fedorDetectado)return 46;
+   smellTest.fedorDetectado=false;
+   smellTest.miau(0,0);
+   if(!smellTest.shots.empty())return 47;
+   smellTest.fedorDetectado=true;
+   smellTest.miau(0,0);
+   if(smellTest.shots.empty())return 48;
+   std::cout<<"OK: colisoes, resgates, condicao de vitoria, Bezier, fedor (5m) e miado sonico.\n";
    return 0;
  }
  if(!glfwInit()){std::cerr<<"GLFW sem suporte a video/driver.\n";return 1;}
