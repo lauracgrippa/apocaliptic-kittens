@@ -16,6 +16,7 @@
 #include <cmath>
 #include <fstream>
 #include <iostream>
+#include <random>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -329,18 +330,57 @@ struct Game {
   Cat cat;std::vector<Chad> chads;std::vector<Beta> betas;
   Drone drone;std::vector<Projectile> shots;std::vector<Particle> particles;
   std::vector<WallAABB> walls=makeWalls();
-  int life=9,saved=0;float time=0,attackCooldown=0,sonicCooldown=0,attackVisual=0,damageVisual=0;
+  int life=9,saved=0,round=1;float time=0,attackCooldown=0,sonicCooldown=0,attackVisual=0,damageVisual=0;
   bool won=false,lost=false;unsigned int particleSeed=713;
-  Game(){reset();}
-  void reset(){
-    cat=Cat{};life=9;saved=0;time=0;attackCooldown=0;sonicCooldown=0;
+  std::mt19937 rng;unsigned int seed=0;
+  explicit Game(unsigned int s=std::random_device{}()){seed=s;rng.seed(s);reset(false);}
+  float rand01(){return std::uniform_real_distribution<float>(0.f,1.f)(rng);}
+  // Random walkable point: inside the arena, away from walls, the cat spawn and listed points.
+  glm::vec3 randomSpawn(float radius,float minFromCat,const std::vector<glm::vec3>& others,float minFromOthers,
+                        float zMin=-29.f,float zMax=-3.f){
+    glm::vec3 p{0,0,-15};
+    for(int attempt=0;attempt<400;attempt++){
+      p={-8.6f+17.2f*rand01(),0,zMin+(zMax-zMin)*rand01()};
+      if(collidesWithMap(p,radius,walls))continue;
+      if(glm::distance(p,cat.pos)<minFromCat)continue;
+      bool ok=true;for(auto& o:others)if(glm::distance(p,o)<minFromOthers){ok=false;break;}
+      if(ok)return p;
+    }
+    return p;
+  }
+  // carryCat=true (after a victory) keeps the cat's lives; otherwise the run starts from scratch.
+  // Every start re-rolls Betinhas, Chads (position and patrol) and the drone phase. Teodora always starts at the same spot.
+  void reset(bool carryCat){
+    int keptLife=life;
+    // Previous layout: every reset must move each Betinha/Chad and the drone noticeably.
+    std::vector<glm::vec3> prevBetas,prevChads;float prevDrone=drone.clock;bool hadLayout=!betas.empty();
+    for(auto& b:betas)prevBetas.push_back(b.pos);
+    for(auto& c:chads)prevChads.push_back(c.pos);
+    cat=Cat{};saved=0;time=0;attackCooldown=0;sonicCooldown=0;
     attackVisual=0;damageVisual=0;won=lost=false;drone=Drone{};shots.clear();particles.clear();
-    betas={{{3.8f,0,-6.5f},3,false,0},{{-3.4f,0,-16.f},3,false,0},{{3.5f,0,-24.f},3,false,0}};
-    chads={
-      {{.2f,0,-5.1f},{.2f,0,-5.1f},{-2.f,0,-5.1f},{2.1f,0,-10.f},1.65f},
-      {{-2.4f,0,-13.4f},{-2.4f,0,-13.4f},{-2.4f,0,-13.4f},{1.f,0,-16.f},1.7f},
-      {{1.3f,0,-22.f},{1.3f,0,-22.f},{1.3f,0,-22.f},{-2.f,0,-25.f},1.8f}
-    };
+    if(carryCat){life=keptLife;round++;}else{life=9;round=1;}
+    particleSeed=static_cast<unsigned int>(rng());
+    do drone.clock=rand01();
+    while(hadLayout&&std::abs(drone.clock-std::fmod(prevDrone,1.f))<.15f);
+    drone.update(0);
+    betas.clear();std::vector<glm::vec3> used;
+    for(int i=0;i<3;i++){
+      std::vector<glm::vec3> avoid=used;if(i<(int)prevBetas.size())avoid.push_back(prevBetas[i]);
+      glm::vec3 p=randomSpawn(.5f,7.f,avoid,4.f);used.push_back(p);betas.push_back({p,3,false,0});
+    }
+    chads.clear();std::vector<glm::vec3> chadPos;
+    const float speeds[3]={1.65f,1.7f,1.8f};
+    for(int i=0;i<3;i++){
+      std::vector<glm::vec3> avoid=used;avoid.insert(avoid.end(),chadPos.begin(),chadPos.end());
+      if(i<(int)prevChads.size())avoid.push_back(prevChads[i]);
+      glm::vec3 a=randomSpawn(.45f,9.f,avoid,3.f);chadPos.push_back(a);
+      glm::vec3 b=a;
+      for(int k=0;k<60;k++){
+        glm::vec3 c=randomSpawn(.45f,0.f,{},0.f,std::max(-29.f,a.z-6.f),std::min(-3.f,a.z+6.f));
+        if(glm::distance(a,c)>2.5f&&glm::distance(a,c)<6.5f){b=c;break;}
+      }
+      chads.push_back({a,a,a,b,speeds[i]});
+    }
     // Grace period so every Betinha can be reached before the first attack.
     for(auto& ch:chads)ch.cooldown=4.0f;
   }
@@ -478,7 +518,8 @@ void key_cb(GLFWwindow* w,int k,int,int action,int){
     if(s->fps){s->yaw=s->game.cat.yaw;s->pitch=0;}
     else s->orbitYaw=s->yaw;
   }
-  if(k==GLFW_KEY_R){s->game.reset();s->yaw=s->orbitYaw=0;s->pitch=0;}
+  // R: after a victory, next round keeps the cat's lives; otherwise a full restart.
+  if(k==GLFW_KEY_R){s->game.reset(s->game.won);s->yaw=s->orbitYaw=0;s->pitch=0;}
   if(k==GLFW_KEY_E)s->rescue=true;
   if(k==GLFW_KEY_ESCAPE){
     s->mouseCaptured=!s->mouseCaptured;s->firstMouse=true;
@@ -608,7 +649,7 @@ void drawHUD(Overlay& o,const Input& state){
    o.rect(72,87,496,103,.05f,.06f,.08f,.93f);
    o.rect(72,87,496,5,g.won?.18f:.75f,g.won?.65f:.12f,.14f);
    o.text(g.won?202:212,107,g.won?"VITORIA!":"DERROTA!",4,g.won?.40f:1.f,g.won?1.f:.32f,.20f);
-   o.text(168,159,"R  REINICIAR  /  Q  SAIR",2,.88f,.85f,.71f);
+   o.text(g.won?184:168,159,g.won?"R  PROXIMA  /  Q  SAIR":"R  REINICIAR  /  Q  SAIR",2,.88f,.85f,.71f);
  }
  if(g.time<7.f&&!g.ended()){
    o.rect(146,64,348,27,.10f,.12f,.15f,.78f);
@@ -628,7 +669,8 @@ void capturePPM(const std::string& filename){
 } // namespace
 
 int main(int argc,char**argv){
- int maxFrames=0;std::string capture;bool demo=false,thirdPerson=false,selfTest=false;
+ int maxFrames=0;std::string capture;bool demo=false,thirdPerson=false,selfTest=false,hasSeed=false;
+ unsigned int seed=std::random_device{}();
  for(int i=1;i<argc;i++){
     std::string a=argv[i];
     if(a=="--frames"&&i+1<argc)maxFrames=std::max(1,std::atoi(argv[++i]));
@@ -636,9 +678,11 @@ int main(int argc,char**argv){
     if(a=="--demo")demo=true;
     if(a=="--third-person")thirdPerson=true;
     if(a=="--self-test")selfTest=true;
+    if(a=="--seed"&&i+1<argc){seed=static_cast<unsigned int>(std::strtoul(argv[++i],nullptr,10));hasSeed=true;}
  }
+ if(!selfTest)std::cout<<"Semente: "<<seed<<(hasSeed?" (fixa)":"")<<"  (use --seed "<<seed<<" para repetir)\n";
  if(selfTest){
-   Game test;
+   Game test(1234);
    if(!circleIntersectsWall({9.7f,0,0},.4f,test.walls[1]))return 41;
    auto slide=slideAgainstWalls({9.2f,0,0},{4.f,0,0},.35f,test.walls);
    if(slide.x>9.30f)return 42;
@@ -646,7 +690,29 @@ int main(int argc,char**argv){
    test.cat.pos=test.betas[1].pos;test.rescue();
    if(test.saved!=2||!test.won)return 43;
    Drone d;d.update(.01f);if(d.pos.y<3.f||d.pos.y>7.f)return 44;
-   std::cout<<"OK: colisoes, resgates, condicao de vitoria e Bezier.\n";
+   // Random spawns: valid, reproducible with the same seed, different between seeds.
+   for(unsigned int s=1;s<=200;s++){
+     Game g(s);
+     for(auto& b:g.betas)if(collidesWithMap(b.pos,.5f,g.walls)||glm::distance(b.pos,g.cat.pos)<7.f)return 45;
+     for(auto& c:g.chads){
+       if(collidesWithMap(c.pos,.45f,g.walls)||glm::distance(c.pos,g.cat.pos)<9.f)return 46;
+       for(auto& b:g.betas)if(glm::distance(c.pos,b.pos)<3.f)return 46;
+     }
+   }
+   if(Game(7).betas[0].pos!=Game(7).betas[0].pos)return 47;
+   if(Game(7).betas[0].pos==Game(8).betas[0].pos)return 48;
+   // Victory carries lives into the next round; defeat/manual restart resets them.
+   Game c(99);c.life=5;c.won=true;c.reset(true);if(c.life!=5||c.round!=2)return 49;
+   c.reset(false);if(c.life!=9||c.round!=1)return 50;
+   // Every reset (victory, defeat, manual R) moves every Betinha, Chad and the drone.
+   for(int r=0;r<300;r++){
+     auto pb=c.betas;auto pc=c.chads;float pd=std::fmod(c.drone.clock,1.f);
+     c.reset(r%2==0);
+     for(size_t k=0;k<pb.size();k++)if(glm::distance(pb[k].pos,c.betas[k].pos)<3.f)return 51;
+     for(size_t k=0;k<pc.size();k++)if(glm::distance(pc[k].pos,c.chads[k].pos)<3.f)return 52;
+     if(std::abs(pd-c.drone.clock)<.15f)return 53;
+   }
+   std::cout<<"OK: colisoes, resgates, condicao de vitoria, Bezier, spawns aleatorios e estado entre rodadas.\n";
    return 0;
  }
  if(!glfwInit()){std::cerr<<"GLFW sem suporte a video/driver.\n";return 1;}
@@ -659,7 +725,7 @@ int main(int argc,char**argv){
    std::cerr<<"GLAD indisponivel\n";glfwDestroyWindow(window);glfwTerminate();return 3;
  }
  glEnable(GL_DEPTH_TEST);glEnable(GL_CULL_FACE);glCullFace(GL_BACK);
- Input st;st.fps=!thirdPerson;glfwSetWindowUserPointer(window,&st);
+ Input st;st.game=Game(seed);st.fps=!thirdPerson;glfwSetWindowUserPointer(window,&st);
  glfwSetKeyCallback(window,key_cb);glfwSetCursorPosCallback(window,mouse_cb);
  glfwSetMouseButtonCallback(window,button_cb);glfwSetScrollCallback(window,scroll_cb);
  glfwSetInputMode(window,GLFW_CURSOR,GLFW_CURSOR_DISABLED);
