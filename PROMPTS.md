@@ -78,3 +78,17 @@ Gerado por IA (Claude Code), na `knorst`:
 - `SPEC.md`: secoes de cameras (primeira pessoa livre + look-at orbital), transformacoes
   controladas pelo usuario (mouse + WASD) e funcionalidade extra (barra de status);
 - capturas `images/preview_v2_*.png` refeitas.
+
+## Ajuste de build macOS e remodelagem do personagem Chad em low-poly (2026-12-05)
+
+Prompts do usuário (lauracgrippa):
+- `vou mandar 2 fotos para você sugerir um novo chad em um chad.obj`
+- `<2 imagens de referência anexadas: rosto masculino de traços marcantes e fisiculturista com regata preta e short branco>`
+- `tem como voce me mostrar como ele ficaria?`
+- `<conteúdo de src/preview.cpp no momento da escrita do prompt>`
+
+Partes criadas/alteradas por IA:
+- `scripts/gerar_chad_obj.py`: gerador procedural das malhas low-poly do Chad;
+- `data/chad_skin.obj`, `data/chad_hair.obj`, `data/chad_tank.obj`, `data/chad_short.obj`: malhas `.obj` geradas;
+- `src/preview.cpp`: carregamento e renderização das 4 malhas `.obj` do Chad;
+- `Makefile.macOS`: ajustes para compilar o alvo `apocaliptic_preview` no macOS.

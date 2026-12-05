@@ -119,11 +119,13 @@ GLuint load_texture(const char* file) {
 // Render objects reuse the mesh data while each instance has an independent Model matrix.
 struct Render {
     GLuint program=0, groundTex=0, brickTex=0, metalTex=0;
-    Mesh cube,sphere;
+    Mesh cube,sphere,chadSkin,chadHair,chadTank,chadShort;
     GLint uModel=-1,uColor=-1,uTextured=-1,uTile=-1,uBoxUV=-1,uObjectScale=-1;
     bool init(){
         program=create_program();if(!program)return false;
-        if(!cube.load("../../data/cube.obj")||!sphere.load("../../data/sphere.obj"))return false;
+        if(!cube.load("../../data/cube.obj")||!sphere.load("../../data/sphere.obj")||
+           !chadSkin.load("../../data/chad_skin.obj")||!chadHair.load("../../data/chad_hair.obj")||
+           !chadTank.load("../../data/chad_tank.obj")||!chadShort.load("../../data/chad_short.obj"))return false;
         groundTex=load_texture("../../data/rocky_terrain_02_diff_1k.jpg");
         brickTex=load_texture("../../data/red_brick_diff_1k.jpg");
         metalTex=load_texture("../../data/metal.png");
@@ -160,7 +162,7 @@ struct Render {
         draw(sphere,cg::model(parent,local,size),color);
     }
     void destroy(){
-      cube.destroy();sphere.destroy();
+      cube.destroy();sphere.destroy();chadSkin.destroy();chadHair.destroy();chadTank.destroy();chadShort.destroy();
       if(groundTex)glDeleteTextures(1,&groundTex);
       if(brickTex)glDeleteTextures(1,&brickTex);
       if(metalTex)glDeleteTextures(1,&metalTex);
@@ -227,22 +229,14 @@ struct Chad {
     bool towardB=true;int hp=2;bool alive()const{return hp>0;}
     void draw(const Render& r,float t)const{
         if(!alive())return;
-        glm::mat4 root=cg::translate(pos)*cg::rotate_y(heading);
-        glm::vec3 shirt{.30f,.26f,.37f},skin{.87f,.56f,.35f},jeans{.18f,.20f,.29f};
-        float bob=.04f*std::sin(phase*2.f);
-        r.box(root,{0,1.43f+bob,0},{.77f,.82f,.40f},shirt);
-        r.ball(root,{0,2.14f+bob,-.05f},{.29f,.30f,.28f},skin);
-        r.box(root,{0,2.37f+bob,-.02f},{.60f,.13f,.56f},{.14f,.10f,.11f});
-        r.box(root,{0,2.14f+bob,-.30f},{.47f,.09f,.10f},{.06f,.08f,.12f});
-        for(float side:{-1.f,1.f}){
-            float kick=std::sin(phase+(side>0?PI:0));
-            auto leg=root*cg::translate({side*.21f,.99f,0})*cg::rotate_x(kick*.35f);
-            r.box(leg,{0,-.38f,0},{.29f,.73f,.34f},jeans);
-            r.box(leg,{0,-.80f,-.08f},{.35f,.17f,.46f},{.08f,.09f,.12f});
-            auto arm=root*cg::translate({side*.49f,1.82f,0})*cg::rotate_x(-kick*.32f);
-            r.box(arm,{0,-.35f,0},{.24f,.73f,.24f},skin);
-        }
-        r.ball(glm::mat4(1),pos+glm::vec3(0,2.91f+.09f*std::sin(t*3),0),
+        float bob=.045f*std::sin(phase*2.f);
+        float sway=.06f*std::sin(phase);
+        glm::mat4 root=cg::translate(pos+glm::vec3(0,bob,0))*cg::rotate_y(heading)*cg::rotate_z(sway);
+        r.draw(r.chadSkin,  root, {.89f,.65f,.49f});
+        r.draw(r.chadHair,  root, {.25f,.16f,.10f});
+        r.draw(r.chadTank,  root, {.18f,.19f,.21f});
+        r.draw(r.chadShort, root, {.92f,.93f,.95f});
+        r.ball(glm::mat4(1),pos+glm::vec3(0,2.55f+.09f*std::sin(t*3),0),
           {.13f,.13f,.13f},{1.f,.12f,.12f});
     }
 };

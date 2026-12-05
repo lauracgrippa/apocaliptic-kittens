@@ -1,13 +1,29 @@
-# Library load path para o homebrew em M1 Macs atualizado com base na sugestão
-# do aluno Matheus de Moraes Costa em 2022/2.
+SDK = /Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk
+CXX = xcrun clang++ -isysroot $(SDK)
+CC = xcrun clang -isysroot $(SDK)
+CXXFLAGS = -Wall -Wno-deprecated-declarations -Wno-unused-function -g -I./include
+LIBS = -framework OpenGL -framework Cocoa -framework IOKit -framework CoreVideo -L/opt/homebrew/lib -L/usr/local/lib -lglfw
 
-./bin/macOS/main: src/*.cpp include/*.h
+all: ./bin/macOS/main
+
+./bin/macOS/main: src/main.cpp src/correcao.cpp src/collisions.cpp src/overlay.cpp src/buildtriangles.cpp src/glad.c src/textrendering.cpp src/tiny_obj_loader.cpp src/stb_image.cpp include/*.h
 	mkdir -p bin/macOS
-	g++ -std=c++11 -Wall -Wno-deprecated-declarations -Wno-unused-function -g -I ./include/ -o ./bin/macOS/main src/main.cpp src/glad.c src/textrendering.cpp src/tiny_obj_loader.cpp src/stb_image.cpp -framework OpenGL -L/usr/local/lib -L/opt/homebrew/Cellar -lglfw -lm -ldl -lpthread
+	$(CC) -c src/glad.c -I./include -o bin/macOS/glad.o
+	$(CXX) -std=c++17 $(CXXFLAGS) -o ./bin/macOS/main src/main.cpp src/correcao.cpp src/collisions.cpp src/overlay.cpp src/buildtriangles.cpp src/textrendering.cpp src/tiny_obj_loader.cpp src/stb_image.cpp bin/macOS/glad.o $(LIBS)
 
-.PHONY: clean run
+./bin/macOS/apocaliptic_preview: src/preview.cpp src/collisions.cpp src/overlay.cpp src/glad.c src/tiny_obj_loader.cpp src/stb_image.cpp include/*.h
+	mkdir -p bin/macOS
+	$(CC) -c src/glad.c -I./include -o bin/macOS/glad.o
+	$(CXX) -std=c++17 $(CXXFLAGS) -o ./bin/macOS/apocaliptic_preview src/preview.cpp src/collisions.cpp src/overlay.cpp src/tiny_obj_loader.cpp src/stb_image.cpp bin/macOS/glad.o $(LIBS)
+
+.PHONY: clean run preview run-preview
 clean:
-	rm -f bin/macOS/main
+	rm -rf bin/macOS/main bin/macOS/apocaliptic_preview bin/macOS/*.o bin/macOS/*.dSYM
 
 run: ./bin/macOS/main
 	cd bin/macOS && ./main
+
+preview: ./bin/macOS/apocaliptic_preview
+
+run-preview: ./bin/macOS/apocaliptic_preview
+	cd bin/macOS && ./apocaliptic_preview
