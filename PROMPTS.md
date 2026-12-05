@@ -92,3 +92,24 @@ Partes criadas/alteradas por IA:
 - `data/chad_skin.obj`, `data/chad_hair.obj`, `data/chad_tank.obj`, `data/chad_short.obj`: malhas `.obj` geradas;
 - `src/preview.cpp`: carregamento e renderização das 4 malhas `.obj` do Chad;
 - `Makefile.macOS`: ajustes para compilar o alvo `apocaliptic_preview` no macOS.
+
+## Mecânica de fedor do Chad, detecção em 5m e miado sônico condicionado (2026-12-05)
+
+Prompts do usuário (lauracgrippa):
+- `leia o texto a seguir e me diga se você entendeu o que deve ser implementado: "FEDOR DO CHAD: O chad é fedorento. O fedor do chad deve aparecer como uma fumaça verde da cintura para cima do corpo e ultrapassa a altura do chad. O fedor do chad também é uma variável a ser considerada pelo jogo: e o gato detectar o cheiro ruim do chad, ele pode fazer o miado sônico para assustar o chad, ou seja, causar dano no chad. O fedor do chad pode ser captado pela Teodora num raio de 5 metros ou menos. Se a gata captar o fedor do chad, o miado sônico pode ser lançado. Se a gata captar o fedor do chad, deve ser imprimido na tela “fedor chad detectado”. Implemente o fedor no chad, a detecção do fedor pela gata Teodora, a ativação do miado sônico a partir da deteccão do fedor e o aparecimento do “fedor chad detectado” na tela quando o fedor for detectado."`
+- `sim, mas faça um tópico de cada vez. implemente na ordem que você escreveu.`
+- `faça o fedor mais realista. não use esferas. faça uma fumaça que se movimenta.`
+- `está ainda muito quadrado. pode deixar a silhueta mais definida, como na imagem anexada. <imagem anexada>`
+- `continue a implementação da fumaça.`
+- `pode deixar a fumaça mais transparente antes?`
+- `Tópico 2: Detecção do Fedor pela gata Teodora`
+- `não estão aparecendo as implementações dos tópicos 2 e 3 ( Aparece a faixa verde FEDOR CHAD DETECTADO na tela; O indicador MIAU no rodapé muda de BLOQ para OK)`
+- `nao funcionou`
+- `<saída de script Python inspecionando struct Game, reset, miau, update, drawHUD e testes em src/preview.cpp para depuração>`
+- `eu quero um script que crie uma branch separada para colocar todas as modificações feitas desde o último push que fiz (que foi direto na main)`
+- `a mensagem tem que ser em inglês, como na outra que voce fez`
+- `escreva texto para a pr dessa branch`
+
+Partes alteradas por IA:
+- `src/preview.cpp`: renderização da fumaça verde animada sobre o Chad, detecção de fedor num raio de 5 m (`fedorDetectado`), liberação do miado sônico (`miau`) condicionada à detecção, aviso `FEDOR CHAD DETECTADO` e indicador `MIAU` (`BLOQ`/`OK`) no HUD, e testes no `--self-test`;
+- `src/preview_fragment.glsl`: suporte a transparência/efeito visual da fumaça.
