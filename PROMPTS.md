@@ -113,3 +113,22 @@ Prompts do usuário (lauracgrippa):
 Partes alteradas por IA:
 - `src/preview.cpp`: renderização da fumaça verde animada sobre o Chad, detecção de fedor num raio de 5 m (`fedorDetectado`), liberação do miado sônico (`miau`) condicionada à detecção, aviso `FEDOR CHAD DETECTADO` e indicador `MIAU` (`BLOQ`/`OK`) no HUD, e testes no `--self-test`;
 - `src/preview_fragment.glsl`: suporte a transparência/efeito visual da fumaça.
+
+## Randomização do início de partida e preservação de vidas na vitória (2026-12-05)
+
+Ferramenta de IA utilizada: Antigravity (Claude Opus 5.5 / Gemini 4 Neon).
+
+Prompts do usuário (lauracgrippa):
+- `agora vamos implementar "| 14 | Randomizar o início do jogo". me faça as perguntas necessárias para tornar todo início de jogo randomizado, mas que salva o último estado da gata em certos cenários. descreva esses cenarios.`
+- Respostas às perguntas de definição:
+  - Manter estado da gata apenas em: `A. Vitória → próxima partida`;
+  - Estado mantido: `Vidas, Hidratação (quando existir)`;
+  - Itens randomizados em todo início: `Posições das Betinhas, Posições e rotas de patrulha dos Chads, Ponto de partida do drone na Bézier` (Teodora mantém posição inicial fixa);
+  - Geração: `Semente aleatória a cada partida, com opção --seed N para reproduzir/testar`;
+  - Restrições de spawn: `Fora de paredes + distâncias mínimas (Chad longe da gata e das Betinhas)`.
+- `em todos os cenários Betinhas, Chads e suas rotas de patrulha, posição do drone na curva devem mudar de posição.`
+- `agora todas as modificações realizadas devem ser testadas`
+
+Partes alteradas por IA em `src/preview.cpp`:
+- `Game`: gerador `std::mt19937` com semente aleatória ou `--seed N`, função `randomSpawn(...)`, `reset(bool carryCat)` preservando vidas e incrementando `round` apenas após vitória (`R PROXIMA`), e garantia de deslocamento mínimo em relação ao layout anterior para Betinhas, Chads e drone em todos os reinícios;
+- `--self-test`: novos testes para 200 sementes, reprodutibilidade, manutenção de vidas e 300 reinícios consecutivos.
