@@ -427,3 +427,17 @@ Partes alteradas por IA em `src/preview.cpp`:
 - `--self-test`: novos testes 88–97 validando spawns das poças em 200 seeds, taxas de dreno (1,5%/s e 3,0%/s), recarga (+20%/s limitada a 100%), bloqueio do sprint em 0%, dano de -1 vida exatamente após 8 s e desbloqueio ao beber água.
 - Ajuste visual (prompt: `As poças devem ter tamanho variável e cor um pouco mais transparente da cor azul opaca atual.`): raio das poças sorteado em `[0,75 m, 1,75 m]` respeitando paredes; suporte a `uAlpha` no fragment shader (`src/preview_fragment.glsl`) com alpha blending (`0,46` no disco principal e `0,30` no anel interno) em `Puddle::draw`.
 - Orçamento de área das poças (prompts: `As poças devem ocorrer em menor quantidade no mapa, ou seja, ocupar um valor máximo na área do mapa. Você poderia sugerir um cálculo para isso?` → `1,5%`): função `walkableMapArea(walls)` e teto `MAX_PUDDLE_AREA_FRAC = 0.015f` (`1,5%` da área caminhável, $\approx 12\text{ m}^2$), gerando poças com raio variável em `[0,65 m, 1,55 m]` respeitando $\sum \pi r_i^2 \le 0{,}015 \cdot A_{\text{mapa}}$ e validado em 200 seeds no `--self-test`.
+
+## P2, item 17 (Aura Chad): unhas afiadas expostas e modo de ataque (2026-12-06)
+
+Ferramenta de IA utilizada: Antigravity (Gemini 4 Neon).
+
+Prompts do usuário (lauracgrippa):
+- `Agora, analise se a aura chad implementada está de acordo com a descrição de SPEC.md.`
+- `patada é sempre clicavel`
+
+Partes alteradas por IA em `src/preview.cpp`:
+- `drawFirstPersonCat`: quando Teodora entra no raio de 5 m da Aura Chad (`fedorDetectado`), expõe as duas patas laterais em prontidão acima do HUD com 3 unhas/garras brancas triangulares afiadas (sem bloquear a mira), além de desenhar garras afiadas durante o golpe da patada (`attackVisual > 0`);
+- `drawHUD`: retrato central da Teodora muda para expressão de ataque (olhos ferozes, sobrancelhas cerradas e indicador `GARRAS`) e exibe a faixa `MODO ATAQUE: GARRAS EXPOSTAS` abaixo de `FEDOR CHAD DETECTADO`;
+- `--self-test`: adicionado teste garantindo que a patada (`pawAttack`) permanece sempre clicável mesmo fora da aura (`!fedorDetectado`), enquanto o miado sônico continua condicionado à Aura Chad.
+- Visualização da Aura Chad (prompt: `A aura deve aparecer de alguma forma. Vamos evidenciar a aura chad. A aura chad deve ser representada por um circulo que fica perpendicular ao eixo do chad, na altura da cintura. Deve ser quase transparente, e deve ter efeito visual de um radar, cuja onda nasce no eixo do chad e termina 5 metros desse mesmo eixo. Utilize a imagem anexada para entender como a aura deve parecer.` + imagem de referência): modo `uSmoke == 2` em `src/preview_fragment.glsl` e `Render::auraRadar` em `src/preview.cpp` desenhando um disco horizontal quase transparente a `y = 1,02 m` (cintura do Chad), raio exato de `5,0 m`, com 5 ondas concêntricas verdes expandindo do eixo até a borda de 5 m no passe translúcido (`Game::drawTranslucent`).
