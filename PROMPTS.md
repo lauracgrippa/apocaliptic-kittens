@@ -372,3 +372,42 @@ Partes criadas/alteradas por IA:
 - `scripts/gerar_textura_detalhe.py` e `data/detalhe.png`: textura procedural usada como padrão nos objetos sem imagem própria;
 - `src/preview.cpp`: Teodora, Betinhas (modelo diferente por Betinha e direção sorteada) e Drone desenhados com as malhas e texturas novas; texturas-atlas carregadas sem mipmap; `Render::draw` sempre aplica uma textura 2D (a própria, o atlas ou `detalhe.png` projetada por metro, sem esticar); opções `--orbit` e `--perto` para capturas de tela; testes 75–78 no `--self-test`;
 - `src/preview_fragment.glsl`: o mosqueado procedural calculado no shader foi trocado pela amostragem da textura em todos os objetos.
+
+## Registro completo dos prompts da sessão de revisão, auditoria P0 e ajustes de SPEC/Git (2026-12-05 a 2026-12-06)
+
+Ferramenta de IA utilizada: Antigravity (Gemini 4 Neon).
+
+Prompts do usuário (lauracgrippa):
+- `Leia abaixo o enunciado do trabalho que estamos implementando em apocaliptic-kittens e leia pending-items. Agora, faça uma análise como um professor de computação gráfica faria: o que eu devo priorizar na implementação desse trabalho? Revisite a lista de pending-items, adicione outras pendencias e reordene a lista para que eu saiba o que fazer a partir de agora.. <enunciado completo do trabalho final de INF01047>`
+- `começar por P0, item 1.`
+- `todos foram feitos com IA.`
+- `onde vejo sessoes passadas?`
+- `sim`
+- `<envio dos prompts completos dos commits ee907df e 77d65b4 + 2 imagens de referência do Chad>`
+- `1. Opção A / 2. sim / 3. sim`
+- `Faça os seguintes comandos: git add PROMPTS.md && git commit --amend -m "IA: adjust the macOS build and remodel the character Chad in low-poly" && git push --force-with-lease origin main`
+- `1. Crie um commit separado IA: add FONTE attribution comments and asset licenses (já registrando o prompt em PROMPTS.md) numa branch separada a partir da main / 2. sim`
+- `o que eu devo preencher manualmente no P0?`
+- `Preencha você os 3 itens de Descrição: * image1.jpg: doom aesthetic: Raw pixel/sprite grit and abstract level geometry plus High-Contrast Color Palettes * image2.jpg: dashboard with Doomguy's reactive face and chunky red block numerals describing ammo, health, and armor * image3.jpg: First-Person Perspective (FPP), where you look directly through the character's eyes in the center of the screen`
+- `ja botei as imagens. confira se voce tem acesso. abra branch e pr para isso também.`
+- `salve todos os prompts dessa sessão em PROMPTS.md`
+
+Ações realizadas com auxílio de IA nesta sessão:
+- Reorganização e priorização de `knowledge-storage/pending-items.md` (P0 a P4) frente à planilha de avaliação de INF01047;
+- Auditoria do histórico Git, regularização dos prefixos `IA:` e registro de prompts em `PROMPTS.md` (`main`, `feat/random-start`, `chore/fonte-attributions`, `feat/p1-collisions-and-mechanics`);
+- Adição de comentários `FONTE` e licenças em `data/FONTES.txt` (branch `chore/fonte-attributions`);
+- Inserção literal das 3 descrições fornecidas pelo usuário e ajuste dos links `.png` em `SPEC.md` na branch `docs/spec-images` (commit `b80acfe`).
+
+## P2, itens 14 (vidas) e 15 (Churus): teto de 9 vidas e coletáveis Churu (2026-12-06)
+
+Ferramenta de IA utilizada: Antigravity (Gemini 4 Neon).
+
+Prompt do usuário (lauracgrippa):
+- `Implementar 14 do P2. Comece pela vida: - contador de vidas (máximo 9): sofre dano de chad e drones. se o contador tiver valor maior que 9, ele permanece 9, e os danos devem ser calculados a partir do valor 9 tambem (life = sdt::min(9, life+1). por exemplo, se a gata encostar em um churu e tiver 9 vidas, ela continua tendo 9 vidas. - churu: coletado pela gata teodora, que ganha uma vida a mais. por exemplo, se teodora encostar em um churu e tiver 8 vidas, ela passa a ter 9 vidas. o numero máximo de churus no mapa é o número de betinhas presentes no mapa no momento do jogo. no HUD, a vida da gata teodora deve aparecer assim: - valor inicial: 9 - valor máximo: 9 - maneira de ser recuperada: churu (incremento de 1 na vida, life++) - maneira de sofrer dano: ataque do chad (decremento de 1 na vida, life--) e desidratação (a hidratação/desidratação vai ser implementada no próximo prompt.`
+
+Partes alteradas por IA em `src/preview.cpp`:
+- `Game::MAX_LIFE = 9`, `healCat(int)` (`life = std::min(9, std::max(0, life) + amount)`), `damageCat()` (sempre calcula dano a partir de `std::min(9, life) - 1`, garantindo teto estrito em 9), e preservação clamped em `reset(bool carryCat)`;
+- `struct Churu`: renderização da malha texturizada `data/churu.obj`/`data/churu.png` (CC0, já registrada em `data/FONTES.txt`) com rotação contínua em Y baseada em $\Delta t$ e flutuação suave;
+- Spawn aleatório de Churus fora das paredes igual ao número de Betinhas vivas no mapa, invariante `enforceChuruLimit()` após resgate ou morte de Betinha para que `activeChurus() <= activeBetas()` em qualquer instante, e coleta por contato via `circlesIntersectXZ` (`src/collisions.cpp`);
+- HUD atualizado mostrando `VIDAS` no formato `X/9` e aviso `CHURU! +1 VIDA` na coleta;
+- `--self-test`: novos testes 79–87 validando vida inicial 9, spawn fora de paredes em 200 seeds, rotação por `dt`, teto em 9 na coleta e no dano a partir de valores > 9, cura de 8 → 9 e teto dinâmico de Churus conforme Betinhas presentes no mapa.
