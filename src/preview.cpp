@@ -747,11 +747,10 @@ struct PixelFramebuffer {
  void destroy(){if(depth)glDeleteRenderbuffers(1,&depth);if(color)glDeleteTextures(1,&color);if(framebuffer)glDeleteFramebuffers(1,&framebuffer);}
 };
 
-// Viewmodel 2D para o modo FPS: APENAS o topo da cabeca e as orelhas.
-// O corpo 3D completo nunca e renderizado nesta camera (veja o game loop).
-// Todo o desenho fica diretamente acima do retrato TEO no HUD [273..365],
-// sem ocupar a area central de combate ou bloquear a mira.
-void drawFirstPersonCat(Overlay& o,const Cat& cat,float attackVisual){
+// Viewmodel 2D para o modo FPS: topo da cabeca/orelhas acima do retrato TEO,
+// garras afiadas expostas nas laterais durante o modo de ataque (Aura Chad / fedorDetectado)
+// e pata em golpe durante attackVisual > 0 (patada sempre clicavel).
+void drawFirstPersonCat(Overlay& o,const Cat& cat,float attackVisual,bool attackMode,float time){
     constexpr float hudTop=293.f;
     float bob=1.1f*std::sin(cat.walkPhase*2.f)*cat.motion;
 
@@ -766,13 +765,44 @@ void drawFirstPersonCat(Overlay& o,const Cat& cat,float attackVisual){
     o.rect(299,285+bob,42,hudTop-(285+bob),.82f,.30f,.065f);
     o.rect(309,286+bob,22,2,.98f,.45f,.11f,.65f);
 
-    // As patas so entram no quadro durante a animacao de ataque.
+    // Modo de ataque (dentro da Aura Chad): expoe as duas patas com unhas afiadas nas laterais.
+    if(attackMode){
+        float pulse=1.6f*std::sin(time*5.5f)+bob;
+        auto drawReadyPaw=[&](float px,float py,float dir){
+            // Base da pata laranja e dedos creme
+            o.rect(px,py+18,62,hudTop-(py+18),.89f,.36f,.08f);
+            o.rect(px+4,py+10,16,14,1.f,.68f,.36f);
+            o.rect(px+23,py+6,16,16,1.f,.68f,.36f);
+            o.rect(px+42,py+10,16,14,1.f,.68f,.36f);
+            // 3 unhas/garras brancas afiadas apontando para cima/centro
+            const float toeX[3]={px+12.f,px+31.f,px+50.f};
+            const float toeY[3]={py+10.f,py+6.f,py+10.f};
+            for(int i=0;i<3;i++){
+                float tx=toeX[i], ty=toeY[i];
+                // Contorno escuro fino + garra branca brilhante
+                o.tri(tx-5.f,ty+1.f, tx+5.f,ty+1.f, tx+dir*5.f,ty-22.f,.18f,.16f,.16f);
+                o.tri(tx-3.5f,ty+1.f, tx+3.5f,ty+1.f, tx+dir*4.f,ty-19.f,.97f,.98f,1.f);
+            }
+        };
+        drawReadyPaw(118.f,248.f+pulse,1.f);
+        drawReadyPaw(460.f,248.f-pulse,-1.f);
+    }
+
+    // Patada (sempre clicavel): entra no quadro durante a animacao de ataque, com unhas afiadas.
     if(attackVisual>0){
         float f=clamp(attackVisual/.24f,0.f,1.f);
-        o.rect(288-f*37,208+f*16,68,49,.91f,.38f,.09f);
-        o.rect(289-f*37,202+f*16,18,16,1.f,.66f,.32f);
-        o.rect(312-f*37,197+f*16,18,20,1.f,.66f,.32f);
-        o.rect(337-f*37,204+f*16,16,16,1.f,.66f,.32f);
+        float px=288.f-f*37.f, py=208.f+f*16.f;
+        o.rect(px,py,68,49,.91f,.38f,.09f);
+        o.rect(px+1,py-6,18,16,1.f,.66f,.32f);
+        o.rect(px+24,py-11,18,20,1.f,.66f,.32f);
+        o.rect(px+49,py-4,16,16,1.f,.66f,.32f);
+        float clawLen=attackMode?26.f:18.f;
+        const float cx[3]={px+10.f,px+33.f,px+57.f};
+        const float cy[3]={py-6.f,py-11.f,py-4.f};
+        for(int i=0;i<3;i++){
+            o.tri(cx[i]-5.f,cy[i]+1.f, cx[i]+5.f,cy[i]+1.f, cx[i]-4.f,cy[i]-clawLen-2.f,.16f,.14f,.14f);
+            o.tri(cx[i]-3.5f,cy[i]+1.f, cx[i]+3.5f,cy[i]+1.f, cx[i]-3.f,cy[i]-clawLen,.98f,.99f,1.f);
+        }
     }
 }
 
@@ -785,7 +815,7 @@ void drawHUD(Overlay& o,const Input& state){
  o.rect(0,3,640,2,.65f,.29f,.12f);
  o.text(12,13,"UFRGS // FASE "+std::to_string(g.round),2,.95f,.62f,.32f);
  o.text(508,13,state.fps?"CAT EYE":"CAT CHASE",2,.82f,.90f,.79f);
- if(state.fps)drawFirstPersonCat(o,g.cat,g.attackVisual);
+ if(state.fps)drawFirstPersonCat(o,g.cat,g.attackVisual,g.fedorDetectado&&!g.ended(),g.time);
  // Crosshair.
  o.rect(319,140,2,12,.97f,.87f,.65f);
  o.rect(314,145,12,2,.97f,.87f,.65f);
@@ -810,13 +840,23 @@ void drawHUD(Overlay& o,const Input& state){
  o.rect(56,322,62.f*hydFrac,14,hr,hg,hb);
  o.text(143,306,"BETINHAS",2,.80f,.77f,.70f);
  o.text(160,325,std::to_string(g.saved)+"/"+std::to_string(g.rescueGoal),3,.98f,.83f,.31f);
- // Pixel-art cat portrait in the center, changing color on damage.
+ // Pixel-art cat portrait in the center, changing expression on damage and Aura Chad attack mode.
  o.rect(273,301,92,55,.12f,.11f,.12f);
+ bool atkMode=g.fedorDetectado&&!g.ended();
  float rr=g.damageVisual>0?.94f:.96f,gg=g.damageVisual>0?.14f:.47f;
  o.rect(297,315,44,31,rr,gg,.12f);
  o.tri(296,317,295,306,311,315,rr,gg,.12f);
  o.tri(326,315,342,306,342,317,rr,gg,.12f);
- o.rect(305,328,6,5,.09f,.12f,.13f);o.rect(327,328,6,5,.09f,.12f,.13f);
+ if(atkMode){
+   // Olhos ferozes + sobrancelhas cerradas no modo de ataque (unhas expostas).
+   o.rect(305,328,6,5,.35f,.98f,.25f);o.rect(327,328,6,5,.35f,.98f,.25f);
+   o.rect(307,329,2,3,.05f,.08f,.05f);o.rect(329,329,2,3,.05f,.08f,.05f);
+   o.tri(303,324,313,327,313,329,.22f,.08f,.05f);
+   o.tri(335,324,325,327,325,329,.22f,.08f,.05f);
+   o.text(324,348,"GARRAS",1,.45f,1.f,.42f);
+ }else{
+   o.rect(305,328,6,5,.09f,.12f,.13f);o.rect(327,328,6,5,.09f,.12f,.13f);
+ }
  o.rect(319,335,5,4,.95f,.66f,.72f);
  o.text(277,348,"TEO",1,.93f,.80f,.65f);
  o.text(395,306,"CHADS",2,.74f,.71f,.65f);
@@ -826,8 +866,10 @@ void drawHUD(Overlay& o,const Input& state){
    o.text(204,73,"DRONE AVISTOU VOCE!",2,1.f,.85f,.32f);
  }
  if(g.fedorDetectado&&!g.ended()){
-   o.rect(182,94,276,24,.07f,.24f,.09f,.88f);
-   o.text(192,100,"FEDOR CHAD DETECTADO",2,.45f,1.f,.42f);
+   o.rect(182,94,276,22,.07f,.24f,.09f,.88f);
+   o.text(192,99,"FEDOR CHAD DETECTADO",2,.45f,1.f,.42f);
+   o.rect(200,118,240,16,.14f,.18f,.07f,.84f);
+   o.text(218,122,"MODO ATAQUE: GARRAS EXPOSTAS",1,1.f,.92f,.42f);
  }
  o.text(533,306,"MIAU",2,.75f,.72f,.63f);
  if(!g.fedorDetectado)o.text(529,325,"BLOQ",3,.45f,.45f,.48f);
@@ -903,6 +945,8 @@ int main(int argc,char**argv){
    smellTest.update(0.016f,{0,0,0},false,0);
    if(!smellTest.fedorDetectado)return 46;
    smellTest.fedorDetectado=false;
+   smellTest.pawAttack(0);
+   if(smellTest.attackVisual<=0.f)return 47; // patada e sempre clicavel, mesmo fora da aura
    smellTest.miau(0,0);
    if(!smellTest.shots.empty())return 47;
    smellTest.fedorDetectado=true;

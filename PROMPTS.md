@@ -372,3 +372,16 @@ Partes criadas/alteradas por IA:
 - `scripts/gerar_textura_detalhe.py` e `data/detalhe.png`: textura procedural usada como padrão nos objetos sem imagem própria;
 - `src/preview.cpp`: Teodora, Betinhas (modelo diferente por Betinha e direção sorteada) e Drone desenhados com as malhas e texturas novas; texturas-atlas carregadas sem mipmap; `Render::draw` sempre aplica uma textura 2D (a própria, o atlas ou `detalhe.png` projetada por metro, sem esticar); opções `--orbit` e `--perto` para capturas de tela; testes 75–78 no `--self-test`;
 - `src/preview_fragment.glsl`: o mosqueado procedural calculado no shader foi trocado pela amostragem da textura em todos os objetos.
+
+## P2, item 17 (Aura Chad): unhas afiadas expostas e modo de ataque (2026-12-06)
+
+Ferramenta de IA utilizada: Antigravity (Gemini 4 Neon).
+
+Prompts do usuário (lauracgrippa):
+- `Agora, analise se a aura chad implementada está de acordo com a descrição de SPEC.md.`
+- `patada é sempre clicavel`
+
+Partes alteradas por IA em `src/preview.cpp`:
+- `drawFirstPersonCat`: quando Teodora entra no raio de 5 m da Aura Chad (`fedorDetectado`), expõe as duas patas laterais em prontidão acima do HUD com 3 unhas/garras brancas triangulares afiadas (sem bloquear a mira), além de desenhar garras afiadas durante o golpe da patada (`attackVisual > 0`);
+- `drawHUD`: retrato central da Teodora muda para expressão de ataque (olhos ferozes, sobrancelhas cerradas e indicador `GARRAS`) e exibe a faixa `MODO ATAQUE: GARRAS EXPOSTAS` abaixo de `FEDOR CHAD DETECTADO`;
+- `--self-test`: adicionado teste garantindo que a patada (`pawAttack`) permanece sempre clicável mesmo fora da aura (`!fedorDetectado`), enquanto o miado sônico continua condicionado à Aura Chad.
