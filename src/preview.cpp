@@ -332,7 +332,7 @@ struct Beta {
     }
 };
 struct Chad {
-    glm::vec3 pos,origin,patrolA,patrolB;float speed=1.8f,phase=0,heading=0,cooldown=0;
+    glm::vec3 pos,origin,patrolA,patrolB;float speed=1.8f,phase=0,heading=0,cooldown=0,redpillCooldown=3.5f;
     bool towardB=true;int hp=2;bool alive()const{return hp>0;}
     void draw(const Render& r,float t)const{
         if(!alive())return;
@@ -389,6 +389,17 @@ struct Drone {
         // Surveillance footprint marker projected on the arena floor directly beneath the drone.
         glm::vec3 scanCol=spotting?glm::vec3(1.f,.12f,.08f):glm::vec3(.95f,.72f,.16f);
         r.ball(glm::mat4(1),{pos.x,.04f,pos.z},{2.55f,.03f,2.55f},scanCol);
+    }
+};
+struct Redpill {
+    glm::vec3 pos,velocity;float life=2.6f,spin=0.f;
+    void update(float dt){pos+=velocity*dt;life-=dt;spin+=7.5f*dt;}
+    void draw(const Render& r)const{
+        float yaw=std::atan2(-velocity.x,-velocity.z);
+        glm::mat4 root=cg::translate(pos)*cg::rotate_y(yaw)*cg::rotate_z(spin);
+        // Two-tone 3D Redpill capsule (crimson + bright red-white tip), passes through walls per SPEC.
+        r.ball(root,{0,0,-.09f},{.14f,.14f,.20f},{.96f,.07f,.09f});
+        r.ball(root,{0,0, .09f},{.14f,.14f,.18f},{.96f,.74f,.74f});
     }
 };
 struct Projectile {glm::vec3 pos,velocity;float life=2.f;};
@@ -460,7 +471,7 @@ void drawEnvironment(const Render& r){
 
 struct Game {
   Cat cat;std::vector<Chad> chads;std::vector<Beta> betas;
-  Drone drone;std::vector<Projectile> shots;std::vector<Particle> particles;
+  Drone drone;std::vector<Projectile> shots;std::vector<Redpill> redpills;std::vector<Particle> particles;
   std::vector<WallAABB> walls=makeWalls();
   int life=9,saved=0,rescueGoal=2,round=1;
   float time=0,hydration=100.f,contactInvuln=0,attackCooldown=0,sonicCooldown=0,attackVisual=0,damageVisual=0;
@@ -490,7 +501,7 @@ struct Game {
     for(auto& b:betas)prevBetas.push_back(b.pos);
     for(auto& c:chads)prevChads.push_back(c.pos);
     cat=Cat{};saved=0;rescueGoal=2;contactInvuln=0;time=0;attackCooldown=0;sonicCooldown=0;
-    attackVisual=0;damageVisual=0;won=lost=fedorDetectado=false;drone=Drone{};shots.clear();particles.clear();
+    attackVisual=0;damageVisual=0;won=lost=fedorDetectado=false;drone=Drone{};shots.clear();redpills.clear();particles.clear();
     if(carryCat){life=keptLife;hydration=keptHydration;round++;}else{life=9;hydration=100.f;round=1;}
     particleSeed=static_cast<unsigned int>(rng());
     do drone.clock=rand01();
@@ -517,7 +528,7 @@ struct Game {
       chads.push_back({a,a,a,b,speeds[i]});
     }
     // Grace period so every Betinha can be reached before the first attack.
-    for(auto& ch:chads)ch.cooldown=4.0f;
+    for(auto& ch:chads){ch.cooldown=4.0f;ch.redpillCooldown=3.5f;}
   }
   void damageCat(){
     if(contactInvuln>0||ended())return;
@@ -590,11 +601,16 @@ struct Game {
         damageCat();
       }
     }
-    for(const auto& b:betas){
+    // Solid Teodora x Betinha collision: cannot enter Betinha, and physical contact rescues her (SPEC + E).
+    for(auto& b:betas){
       if(!b.alive())continue;
       bool hit=false;
       glm::vec3 pushed=resolveCircleCircleXZ(cat.pos,.35f,b.pos,.42f,&hit);
-      if(hit && !collidesWithMap(pushed,.35f,walls))cat.pos=pushed;
+      if(hit){
+        if(!collidesWithMap(pushed,.35f,walls))cat.pos=pushed;
+        b.saved=true;saved++;cat.triggerActionScale();burst(b.pos+glm::vec3(0,1.5f,0),{.2f,1.f,.56f});
+        if(saved>=rescueGoal)won=true;
+      }
     }
     cat.yaw=yaw;
     drone.update(dt);
@@ -607,6 +623,7 @@ struct Game {
     for(auto& ch:chads){
       if(!ch.alive())continue;
       ch.cooldown=std::max(0.f,ch.cooldown-dt);
+      ch.redpillCooldown=std::max(0.f,ch.redpillCooldown-dt);
       glm::vec3 target=ch.towardB?ch.patrolB:ch.patrolA;
       float distanceToTarget=1000.f;
       bool targetingBeta=false;int targetBeta=-1;
@@ -642,6 +659,15 @@ struct Game {
           burst(betas[targetBeta].pos+glm::vec3(0,1.f,0),{1.f,.16f,.12f});
         } else if(circlesIntersectXZ(ch.pos,1.15f,cat.pos,.35f)){damageCat();}
       }
+      // Chad ranged attack: launches a Redpill toward Teodora (never collides with walls per SPEC).
+      if(!targetingBeta && distPlayer>1.6f && distPlayer<9.5f && ch.redpillCooldown<=0.f){
+        glm::vec3 origin=ch.pos+glm::vec3(0,1.35f,0);
+        glm::vec3 aim=(cat.pos+glm::vec3(0,.45f,0))-origin;
+        if(glm::length(aim)>.01f){
+          redpills.push_back({origin,glm::normalize(aim)*9.5f,2.6f,0.f});
+          ch.redpillCooldown=2.8f;
+        }
+      }
       // Keep Chads from overlapping Teodora or Betinhas.
       bool hitCat=false;
       glm::vec3 pushedC=resolveCircleCircleXZ(ch.pos,.48f,cat.pos,.35f,&hitCat);
@@ -668,6 +694,18 @@ struct Game {
       }
     }
     shots.erase(std::remove_if(shots.begin(),shots.end(),[](const Projectile& p){return p.life<=0;}),shots.end());
+    // Redpills: never collide with walls (SPEC); hitting Teodora deals 1 life of damage.
+    for(auto& rp:redpills){
+      if(rp.life<=0)continue;
+      rp.update(dt);
+      glm::vec3 catCenter=cat.pos+glm::vec3(0,.45f,0);
+      if(spheresIntersect(rp.pos,.24f,catCenter,.48f)){
+        damageCat();
+        burst(rp.pos,{1.f,.12f,.12f});
+        rp.life=0;
+      }
+    }
+    redpills.erase(std::remove_if(redpills.begin(),redpills.end(),[](const Redpill& r){return r.life<=0;}),redpills.end());
     for(auto& p:particles){p.pos+=p.vel*dt;p.vel.y-=7.f*dt;p.life-=dt;}
     particles.erase(std::remove_if(particles.begin(),particles.end(),[](const Particle& p){return p.life<=0;}),particles.end());
     if(deadBetas()>1||life<=0)lost=true;
@@ -679,6 +717,7 @@ struct Game {
     for(auto& b:betas)b.draw(r,time);
     for(auto& ch:chads)ch.draw(r,time);
     for(auto& s:shots)r.ball(glm::mat4(1),s.pos,{.20f,.20f,.20f},{.47f,.76f,1.f});
+    for(auto& rp:redpills)rp.draw(r);
     for(auto& p:particles)r.ball(glm::mat4(1),p.pos,{.07f,.07f,.07f},p.color);
   }
 };
@@ -834,8 +873,8 @@ void drawHUD(Overlay& o,const Input& state){
  else if(g.sonicCooldown>0)o.text(542,325,"...",3,.95f,.82f,.32f);
  else o.text(542,325,"OK",3,.39f,.83f,.95f);
  if(g.nearRescue()&&!g.ended()){
-   o.rect(218,240,208,25,.12f,.15f,.13f,.88f);
-   o.text(231,246,"E  RESGATAR",2,.64f,1.f,.63f);
+   o.rect(192,240,256,25,.12f,.15f,.13f,.88f);
+   o.text(204,246,"E / ENCOSTE  RESGATAR",2,.64f,1.f,.63f);
  }
  for(auto& b:g.betas)if(b.alive()&&b.alert>0){
    o.rect(194,42,252,24,.39f,.06f,.06f,.88f);
@@ -969,7 +1008,28 @@ int main(int argc,char**argv){
        if(std::abs(minY)>.01f)return 78;
      }
    }
-   std::cout<<"OK: colisoes (paredes/entidades/drone/camera), resgates, vitoria, Bezier+tangente, escala, hidratacao, fedor (5m), miado sonico, spawns aleatorios, estado entre rodadas e leitura de OBJ (vn/vt).\n";
+   // P2 #18: Teodora x Betinha physical contact rescue, Chad Redpill launch, Redpill passes through walls & damages Teodora.
+   {
+     Game cr(41);cr.chads.clear();
+     cr.cat.pos=cr.betas[0].pos+glm::vec3(.3f,0,0);
+     cr.update(0.016f,{0,0,0},false,0);
+     if(!cr.betas[0].saved||cr.saved!=1)return 79;
+     // Chad launches Redpill toward Teodora when within range.
+     Game rp(42);rp.betas.clear();rp.cat.pos={0,0,0};rp.chads[0].pos={0,0,-4.5f};rp.chads[0].redpillCooldown=0.f;
+     rp.update(0.016f,{0,0,0},false,0);
+     if(rp.redpills.empty())return 80;
+     // Redpill never collides with walls (passes straight through barricade at z=-7.93).
+     rp.redpills.clear();rp.chads.clear();rp.cat.pos={0,0,10};
+     rp.redpills.push_back({{-5.5f,1.0f,-6.5f},{0,0,-10.f},2.f,0.f});
+     for(int i=0;i<5;i++)rp.update(0.06f,{0,0,0},false,0);
+     if(rp.redpills.empty()||rp.redpills[0].pos.z>-8.5f)return 81;
+     // Redpill hitting Teodora deals 1 life of damage and disappears.
+     rp.redpills.clear();rp.cat.pos={0,0,0};rp.life=9;rp.contactInvuln=0.f;
+     rp.redpills.push_back({{0,.45f,-.3f},{0,0,5.f},2.f,0.f});
+     rp.update(0.05f,{0,0,0},false,0);
+     if(rp.life!=8||!rp.redpills.empty()||rp.damageVisual<=0.f)return 82;
+   }
+   std::cout<<"OK: colisoes (paredes/entidades/drone/camera/redpill), resgates (contato+E), vitoria, Bezier+tangente, escala, hidratacao, fedor (5m), miado sonico, spawns aleatorios, estado entre rodadas e leitura de OBJ (vn/vt).\n";
    return 0;
  }
  if(!glfwInit()){std::cerr<<"GLFW sem suporte a video/driver.\n";return 1;}

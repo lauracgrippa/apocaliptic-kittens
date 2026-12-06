@@ -372,3 +372,19 @@ Partes criadas/alteradas por IA:
 - `scripts/gerar_textura_detalhe.py` e `data/detalhe.png`: textura procedural usada como padrão nos objetos sem imagem própria;
 - `src/preview.cpp`: Teodora, Betinhas (modelo diferente por Betinha e direção sorteada) e Drone desenhados com as malhas e texturas novas; texturas-atlas carregadas sem mipmap; `Render::draw` sempre aplica uma textura 2D (a própria, o atlas ou `detalhe.png` projetada por metro, sem esticar); opções `--orbit` e `--perto` para capturas de tela; testes 75–78 no `--self-test`;
 - `src/preview_fragment.glsl`: o mosqueado procedural calculado no shader foi trocado pela amostragem da textura em todos os objetos.
+
+## P2, item 18 (Redpill dos Chads e resgate de Betinha por contato + E) (2026-12-06)
+
+Ferramenta de IA utilizada: Antigravity (Gemini 4 Neon).
+
+Prompts do usuário (lauracgrippa):
+- `pronto para abrir o PR e seguir para o próximo item do P2`
+- Respostas às decisões de design:
+  - Resgate da Betinha (`Teodora × Betinha`): `Resgata ao encostar fisicamente OU apertando E de perto (< 1,9 m)`
+  - Dano do Chad na Betinha (`Chad × Betinha`): `Manter 3 HP com alerta 'BETINHA SOB ATAQUE!' (mais justo no gameplay)`
+
+Partes alteradas por IA em `src/preview.cpp`:
+- `struct Redpill`: projétil 3D em formato de cápsula vermelha/branca giratória lançada pelo Chad contra a Teodora quando dentro do alcance (`1,6 m` a `9,5 m`, cooldown `2,8 s`);
+- Colisões da Redpill conforme o `SPEC.md`: atravessa paredes sem colidir (`Redpill × paredes`), e ao atingir Teodora (teste `spheresIntersect` em `src/collisions.cpp`) causa `-1` vida (`damageCat`), partículas vermelhas e desaparece;
+- `Teodora × Betinha`: contato físico na colisão sólida (`resolveCircleCircleXZ`) resgata imediatamente a Betinha sem entrar nela, mantendo também a tecla `E` funcionando de perto (`E / ENCOSTE  RESGATAR` no HUD);
+- `--self-test`: novos testes 79–82 validando resgate por contato físico, disparo de Redpill pelo Chad, passagem livre da Redpill através de parede/barricada e dano de `-1` vida ao atingir Teodora.
