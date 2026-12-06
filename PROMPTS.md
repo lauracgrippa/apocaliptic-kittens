@@ -9,9 +9,11 @@ precisam ser documentados fielmente.
 As secoes seguem a ordem cronologica: a conversa de concepcao (que gerou os ZIPs
 do V1 e da V2), a integracao do V1 no repositorio e as entregas seguintes.
 
-## Conversa de concepção, V1 e V2 (chat de IA externo, Henrique Knorst)
+## Conversa de concepção, V1 e V2 (ChatGPT, Henrique Knorst)
 
-Registro exportado da conversa de chat em que o jogo foi concebido e em que foram
+Ferramenta de IA utilizada: ChatGPT.
+
+Registro exportado da conversa no ChatGPT em que o jogo foi concebido e em que foram
 gerados o ZIP do protótipo V1 (`legacy/apocaliptic_kittens_prototipo_opengl.zip`)
 e os ZIPs da V2 e da V2.1. Commits relacionados: `3fcfc34` (V1) e `6b04cae` (V2.1).
 
