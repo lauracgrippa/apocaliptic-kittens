@@ -113,3 +113,14 @@ Prompts do usuário (lauracgrippa):
 Partes alteradas por IA:
 - `src/preview.cpp`: renderização da fumaça verde animada sobre o Chad, detecção de fedor num raio de 5 m (`fedorDetectado`), liberação do miado sônico (`miau`) condicionada à detecção, aviso `FEDOR CHAD DETECTADO` e indicador `MIAU` (`BLOQ`/`OK`) no HUD, e testes no `--self-test`;
 - `src/preview_fragment.glsl`: suporte a transparência/efeito visual da fumaça.
+
+## Centralização de colisões, colisões sólidas, escala da Teodora, visão do drone, HUD de hidratação e correções visuais (2026-12-05)
+
+Ferramenta de IA utilizada: Antigravity (Gemini 4 Neon).
+
+Prompts do usuário (lauracgrippa):
+- `2. sim` (implementar os itens P1 #8 a #13: centralizar todos os testes de intersecção em `src/collisions.cpp`, colisões sólidas Teodora × Chad/Betinha + dano por contato, transformação de escala da Teodora, visão/dano do Drone + orientação pela tangente da Bézier, barra de hidratação no HUD e correção de paredes invisíveis + colisão da câmera orbital)
+
+Partes alteradas por IA:
+- `include/collisions.h` e `src/collisions.cpp`: centralização dos testes círculo × AABB, círculo × círculo com resolução sólida, esfera × esfera, setor angular (patada), segmento × AABB (método slab), linha de visão do drone (`droneSeesTarget`) e recuo da câmera orbital (`clampCameraToWalls`);
+- `src/preview.cpp`: uso de `collisions.cpp` em todos os testes de intersecção, colisões sólidas com dano por contato e invulnerabilidade breve, transformação de escala animada (`cg::scale`) na Teodora em dano e interações, orientação do drone pela derivada $B'(u)\cdot du/dt$ da Bézier + marcador de varredura no chão + alerta/dano ao avistar a gata, barra de hidratação `AGUA` e fase dinâmica no HUD, paredes de fundo e frente (`z = -30.85` e `z = +12.85`) desenhadas, recuo da câmera orbital contra paredes e novos testes no `--self-test`.
