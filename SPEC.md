@@ -55,21 +55,21 @@ A missão de Teodora é proteger os _Betinhas_ (humanos decentes que restaram) e
 
 #### Imagem 1
 
-- **Descrição**: <mark>`<preencher>`</mark>
+- **Descrição**: <mark>`doom aesthetic: Raw pixel/sprite grit and abstract level geometry plus High-Contrast Color Palettes`</mark>
 
-![Imagem 1](images/spec/image1.jpg)
+![Imagem 1](images/spec/image1.png)
 
 #### Imagem 2
 
-- **Descrição**: <mark>`<preencher>`</mark>
+- **Descrição**: <mark>`dashboard with Doomguy's reactive face and chunky red block numerals describing ammo, health, and armor`</mark>
 
-![Imagem 2](images/spec/image2.jpg)
+![Imagem 2](images/spec/image2.png)
 
 #### Imagem 3
 
-- **Descrição**: <mark>`<preencher>`</mark>
+- **Descrição**: <mark>`First-Person Perspective (FPP), where you look directly through the character's eyes in the center of the screen`</mark>
 
-![Imagem 3](images/spec/image3.jpg)
+![Imagem 3](images/spec/image3.png)
 
 ## Especificação textual
 
