@@ -1,6 +1,5 @@
 #version 330 core
 // FONTE: Modelo de iluminacao Blinn-Phong baseado nas aulas de INF01047 (INF/UFRGS).
-// FONTE: Funcao de hash pseudoaleatorio GLSL padrao (fract(sin(dot(...))*43758.5453)), The Book of Shaders.
 in vec3 vWorldPos;
 in vec3 vWorldNormal;
 in vec2 vUV;
@@ -10,7 +9,6 @@ out vec4 FragColor;
 uniform vec3 uColor;
 uniform vec3 uSunDirection;
 uniform vec3 uCameraPosition;
-uniform bool uTextured;
 uniform sampler2D uTexture;
 uniform float uTile;
 // Caixas texturizadas: uTile e repeticoes por metro e o UV vem do tamanho da face.
@@ -45,11 +43,9 @@ void main() {
     vec3 n=normalize(vWorldNormal);
     vec3 l=normalize(uSunDirection);
     vec3 v=normalize(uCameraPosition-vWorldPos);
-    float blockyNoise=fract(sin(dot(floor(vWorldPos.xz*7.0+vWorldPos.yy*2.0),vec2(12.9898,78.233)))*43758.5453);
-    // Procedural texture for non-image materials: chunky tonal mottling.
-    vec3 procedural=vec3(0.87+0.13*blockyNoise);
     vec2 uv=(uBoxUV?boxUV():vUV)*uTile;
-    vec3 tex=uTextured?texture(uTexture,uv).rgb:procedural;
+    // Every object samples a 2D texture (its own image, a color atlas or data/detalhe.png).
+    vec3 tex=texture(uTexture,uv).rgb;
 
     // Blinn-Phong: ambiente + difusa (Lambert) + especular com o half-vector.
     vec3 ambient=vec3(.23,.26,.32);

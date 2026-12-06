@@ -10,6 +10,9 @@
 - `metal.png`
   - FONTE: Textura procedural original gerada por `scripts/gerar_textura_metal.py` (sem assets externos; ver `PROMPTS.md`)
   - Licença: Original do projeto (uso e redistribuição livres)
+- `detalhe.png`
+  - FONTE: Textura procedural original gerada por `scripts/gerar_textura_detalhe.py` (sem assets externos; ver `PROMPTS.md`). Textura padrão dos objetos sem imagem própria.
+  - Licença: Original do projeto (uso e redistribuição livres)
 
 ## Modelos 3D (.obj)
 - `cube.obj`, `sphere.obj`, `plane.obj`, `bunny.obj`
@@ -18,3 +21,25 @@
 - `chad_skin.obj`, `chad_hair.obj`, `chad_tank.obj`, `chad_short.obj`
   - FONTE: Malhas low-poly originais geradas por `scripts/gerar_chad_obj.py` (sem assets externos; ver `PROMPTS.md`)
   - Licença: Original do projeto (uso e redistribuição livres)
+
+## Modelos 3D low-poly CC0 (convertidos de .glb para .obj/.mtl/.png)
+Baixados da Poly Pizza (https://poly.pizza) em 2026-12-06 e convertidos por `scripts/converter_glb_obj.py`
+(pose de repouso do esqueleto, escala em metros, frente para -Z, origem nos pés).
+Licença de todos: CC0 1.0 (Public Domain — https://creativecommons.org/publicdomain/zero/1.0/; crédito não obrigatório).
+- `teodora.obj`, `teodora.mtl`, `teodora.png`
+  - FONTE: "Cat", Quaternius — https://poly.pizza/m/qKICY6xla2
+  - Alteração: as cores cinza do atlas de textura foram trocadas por laranja, creme e marrom (opção `cor=` do conversor).
+- `betinha_casual.obj`, `betinha_casual.mtl`, `betinha_casual.png`
+  - FONTE: "Woman Casual", Quaternius — https://poly.pizza/m/jpKRgGDxhk
+  - Alteração: atlas de cores gerado pelo conversor a partir das cores dos materiais.
+- `betinha_vestido.obj`, `betinha_vestido.mtl`, `betinha_vestido.png`
+  - FONTE: "Woman in Dress", Quaternius — https://poly.pizza/m/zMyPlQXBzq
+  - Alteração: atlas de cores gerado pelo conversor a partir das cores dos materiais.
+- `betinha_loira.obj`, `betinha_loira.mtl`, `betinha_loira.png`
+  - FONTE: "Animated Woman", Quaternius — https://poly.pizza/m/9kF7eTDbhO
+- `drone.obj`, `drone.mtl`, `drone.png`
+  - FONTE: "Robot Enemy Flying", Quaternius — https://poly.pizza/m/lF3jeRJwiH
+  - Alteração: atlas de cores gerado pelo conversor a partir das cores dos materiais.
+- `churu.obj`, `churu.mtl`, `churu.png`
+  - FONTE: "Sausage", Kenney (Food Kit) — https://poly.pizza/m/8PqrTVhIqB
+  - Alteração: atlas de cores gerado pelo conversor a partir da cor do material.

@@ -344,3 +344,31 @@ Feito por IA:
 - PRs #6 e #7 comentadas e fechadas, remoto atualizado para `lauracgrippa/apocaliptic-kittens` e PR da `knorst` para a `main` aberta;
 - validado no Windows (MinGW64): build limpo, `--self-test` OK e captura renderizada;
 - origem do V1 (`3fcfc34`) confirmada pelo histórico da sessão do Claude Code de 2026-11-09; incluídos neste arquivo o registro da conversa de concepção e a entrada da integração do V1.
+
+## P1, item 6: leitura de normais (vn) e UVs (vt) dos .obj (2026-12-06)
+
+Ferramenta de IA utilizada: Claude Code (Claude Opus 5.5).
+
+Prompts do usuário (Henrique Knorst):
+- `atualiza a knorst com a main e vsamos seguir com a p1`
+- `fechei, pode seguir` (o executável estava aberto e bloqueava o link)
+
+Partes alteradas por IA em `src/preview.cpp`:
+- `loadObjVertices(...)`: leitura do `.obj` separada do OpenGL. Usa a normal `vn` de cada vértice quando o arquivo a traz (sombreamento suave onde a malha foi modelada assim) e a normal da face só como alternativa (sombreamento facetado); usa a coordenada `vt` quando presente e, na falta dela, projeção planar pelo eixo dominante da normal da face;
+- `Mesh::load`: passa a usar `loadObjVertices`;
+- `--self-test`: testes 67–74 (normais suaves do `sphere.obj`, normais de face do `cube.obj`, `vn`/`vt` do `chad_skin.obj`).
+
+## P1, itens 5 e 7: malhas CC0 texturizadas e textura em todos os objetos (2026-12-06)
+
+Ferramenta de IA utilizada: Claude Code (Claude Opus 5.5).
+
+Prompts do usuário (Henrique Knorst), em respostas às perguntas da IA:
+- P1 é do Henrique; malhas baixadas de repositórios CC0 (como prometido no `SPEC.md`), não geradas por script;
+- modelos escolhidos entre as opções apresentadas: Teodora = "Cat" (Quaternius); Betinhas = "Woman Casual", "Woman in Dress" e "Animated Woman" (Quaternius); Drone = "Robot Enemy Flying" (Quaternius); Churu = "Sausage" (Kenney).
+
+Partes criadas/alteradas por IA:
+- `scripts/converter_glb_obj.py`: conversor GLB → OBJ/MTL/PNG em Python puro (pose de repouso do esqueleto por skinning, escala em metros, frente para −Z, origem nos pés, exportação da textura embutida, troca de cores do atlas e geração de atlas de cores para modelos só com cores de material);
+- `data/teodora.*`, `data/betinha_casual.*`, `data/betinha_vestido.*`, `data/betinha_loira.*`, `data/drone.*`, `data/churu.*`: modelos convertidos; `data/FONTES.txt` com fonte, autor e licença de cada um;
+- `scripts/gerar_textura_detalhe.py` e `data/detalhe.png`: textura procedural usada como padrão nos objetos sem imagem própria;
+- `src/preview.cpp`: Teodora, Betinhas (modelo diferente por Betinha e direção sorteada) e Drone desenhados com as malhas e texturas novas; texturas-atlas carregadas sem mipmap; `Render::draw` sempre aplica uma textura 2D (a própria, o atlas ou `detalhe.png` projetada por metro, sem esticar); opções `--orbit` e `--perto` para capturas de tela; testes 75–78 no `--self-test`;
+- `src/preview_fragment.glsl`: o mosqueado procedural calculado no shader foi trocado pela amostragem da textura em todos os objetos.
