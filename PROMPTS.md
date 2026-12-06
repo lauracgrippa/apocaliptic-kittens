@@ -135,8 +135,6 @@ Partes alteradas por IA em `src/preview.cpp`:
 
 ## Comentários FONTE e documentação de licenças de assets (2026-12-05)
 
-## Centralização de colisões, colisões sólidas, escala da Teodora, visão do drone, HUD de hidratação e correções visuais (2026-12-05)
-
 Ferramenta de IA utilizada: Antigravity (Gemini 4 Neon).
 
 Prompts do usuário (lauracgrippa):
@@ -147,8 +145,31 @@ Partes alteradas por IA:
 - `src/preview.cpp`, `include/cg_math.h`, `src/collisions.cpp`, `src/overlay.cpp`, `src/preview_fragment.glsl`, `CMakeLists.txt`: adição de comentários `FONTE` em maiúsculo identificando o código-base de INF01047 (INF/UFRGS), bibliotecas e formulações matemáticas utilizadas;
 - `data/FONTES.txt`: documentação completa de fontes e licenças (CC0 da Poly Haven, material da disciplina e assets originais gerados por scripts).
 
+## Centralização de colisões, colisões sólidas, escala da Teodora, visão do drone, HUD de hidratação e correções visuais (2026-12-05)
+
+Ferramenta de IA utilizada: Antigravity (Gemini 4 Neon).
+
+Prompts do usuário (lauracgrippa):
 - `2. sim` (implementar os itens P1 #8 a #13: centralizar todos os testes de intersecção em `src/collisions.cpp`, colisões sólidas Teodora × Chad/Betinha + dano por contato, transformação de escala da Teodora, visão/dano do Drone + orientação pela tangente da Bézier, barra de hidratação no HUD e correção de paredes invisíveis + colisão da câmera orbital)
 
 Partes alteradas por IA:
 - `include/collisions.h` e `src/collisions.cpp`: centralização dos testes círculo × AABB, círculo × círculo com resolução sólida, esfera × esfera, setor angular (patada), segmento × AABB (método slab), linha de visão do drone (`droneSeesTarget`) e recuo da câmera orbital (`clampCameraToWalls`);
 - `src/preview.cpp`: uso de `collisions.cpp` em todos os testes de intersecção, colisões sólidas com dano por contato e invulnerabilidade breve, transformação de escala animada (`cg::scale`) na Teodora em dano e interações, orientação do drone pela derivada $B'(u)\cdot du/dt$ da Bézier + marcador de varredura no chão + alerta/dano ao avistar a gata, barra de hidratação `AGUA` e fase dinâmica no HUD, paredes de fundo e frente (`z = -30.85` e `z = +12.85`) desenhadas, recuo da câmera orbital contra paredes e novos testes no `--self-test`.
+
+## Revisão e integração das PRs #6 e #7 na `knorst` (2026-12-06)
+
+Ferramenta de IA utilizada: Claude Code (Claude Opus 5.5).
+
+Prompts do usuário (Henrique Knorst):
+- `checa os dois PR que a laura abriu e traz pra ca o que o que faz sentido`
+- `pode dar push, corrige as PR e fecha elas`
+- `atualiza o remote e abre a PR da knorst pra main, anota no arquivo de prompts tb`
+
+Feito por IA:
+- revisão das PRs #6 (comentários `FONTE` e licenças) e #7 (colisões centralizadas, colisões sólidas, escala, visão do drone, hidratação, paredes e câmera) contra o `SPEC.md`; as duas foram aceitas;
+- `knorst` atualizada com a `main` e as duas PRs aplicadas por cherry-pick, com a autoria da Laura mantida;
+- conflitos com a PR #4 (início aleatório) resolvidos em `src/preview.cpp`: `Game::reset(bool carryCat)` passa a incluir `rescueGoal`, `contactInvuln` e `hydration`, e a hidratação é preservada na vitória e volta a 100 no reinício completo, como decidido na PR #4;
+- `--self-test`: testes das duas PRs mantidos (os da PR #7 renumerados para os códigos 58–64) e novo teste da hidratação entre fases (65–66);
+- este registro: as entradas das PRs #6 e #7, misturadas na resolução de conflito, foram separadas de novo;
+- PRs #6 e #7 comentadas e fechadas, remoto atualizado para `lauracgrippa/apocaliptic-kittens` e PR da `knorst` para a `main` aberta;
+- validado no Windows (MinGW64): build limpo, `--self-test` OK e captura renderizada.
