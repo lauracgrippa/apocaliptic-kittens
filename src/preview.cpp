@@ -436,6 +436,16 @@ std::vector<WallAABB> makeWalls(){
     for(float x:{-4.5f,4.5f})w.push_back({x-.85f,x+.85f,-2.3f,-1.9f});
     return w;
 }
+float walkableMapArea(const std::vector<WallAABB>& walls){
+    if(walls.size()<4)return 0.f;
+    float w=walls[1].minX-walls[0].maxX;
+    float l=walls[3].minZ-walls[2].maxZ;
+    float area=std::max(0.f,w*l);
+    for(size_t i=4;i<walls.size();i++){
+        area-=std::max(0.f,(walls[i].maxX-walls[i].minX)*(walls[i].maxZ-walls[i].minZ));
+    }
+    return std::max(0.f,area);
+}
 void drawEnvironment(const Render& r){
     glm::mat4 I(1);
     r.box(I,{0,-.34f,-9},{23,.65f,46},{.47f,.49f,.51f},0,0,0,r.groundTex,.45f);
@@ -492,6 +502,7 @@ struct Game {
   static constexpr int MAX_LIFE=9;
   static constexpr float MAX_HYDRATION=100.f;
   static constexpr float DEHYDRATION_DAMAGE_INTERVAL=8.f;
+  static constexpr float MAX_PUDDLE_AREA_FRAC=0.015f;
   Cat cat;std::vector<Chad> chads;std::vector<Beta> betas;std::vector<Churu> churus;std::vector<Puddle> puddles;
   Drone drone;std::vector<Projectile> shots;std::vector<Particle> particles;
   std::vector<WallAABB> walls=makeWalls();
@@ -546,16 +557,22 @@ struct Game {
       glm::vec3 p=randomSpawn(.45f,3.5f,avoid,2.5f);churuPos.push_back(p);
       churus.push_back({p,2.f*PI*rand01(),2.f*PI*rand01(),false});
     }
-    // Water puddles distributed across the corridor for hydration recovery (+20%/s), with variable size.
+    // Water puddles: variable size bounded by a max total area of 1.5% of the walkable map.
     puddles.clear();std::vector<glm::vec3> puddlePos;
-    const float puddleZones[3][2]={{-5.f,4.f},{-17.f,-9.f},{-28.f,-20.f}};
+    const float maxPuddleArea=MAX_PUDDLE_AREA_FRAC*walkableMapArea(walls);
+    constexpr float rMin=0.65f,rMax=1.55f;
+    float usedPuddleArea=0.f;
     for(int i=0;i<3;i++){
+      float remaining=maxPuddleArea-usedPuddleArea;
+      if(remaining<PI*rMin*rMin)break;
+      float rCap=std::min(rMax,std::sqrt(remaining/PI));
+      float rad=rMin+(rCap-rMin)*rand01();
       std::vector<glm::vec3> avoid=puddlePos;
       if(i<(int)prevPuddles.size())avoid.push_back(prevPuddles[i]);
-      float rad=0.75f+1.0f*rand01();
-      glm::vec3 p=randomSpawn(rad,2.5f,avoid,3.5f,puddleZones[i][0],puddleZones[i][1]);
+      glm::vec3 p=randomSpawn(rad,2.5f,avoid,4.5f,-28.f,4.f);
       puddlePos.push_back(p);
       puddles.push_back({p,rad,2.f*PI*rand01()});
+      usedPuddleArea+=PI*rad*rad;
     }
     chads.clear();std::vector<glm::vec3> chadPos;
     const float speeds[3]={1.65f,1.7f,1.8f};
@@ -1145,14 +1162,18 @@ int main(int argc,char**argv){
      float minRad=1e9f,maxRad=0.f;
      for(unsigned int s=1;s<=200;s++){
        Game g(s);
-       if(g.puddles.size()!=3)return 88;
+       float maxArea=Game::MAX_PUDDLE_AREA_FRAC*walkableMapArea(g.walls);
+       if(g.puddles.empty()||g.puddles.size()>3)return 88;
+       float totalArea=0.f;
        for(auto& pu:g.puddles){
-         if(pu.radius<0.74f||pu.radius>1.76f)return 88;
+         if(pu.radius<0.64f||pu.radius>1.56f)return 88;
          if(collidesWithMap(pu.pos,pu.radius,g.walls))return 89;
+         totalArea+=PI*pu.radius*pu.radius;
          minRad=std::min(minRad,pu.radius);maxRad=std::max(maxRad,pu.radius);
        }
+       if(totalArea>maxArea+1e-3f)return 89;
      }
-     if(maxRad-minRad<0.5f)return 89;
+     if(maxRad-minRad<0.4f)return 89;
      Game h(33);h.puddles.clear();h.chads.clear();h.churus.clear();h.drone.pos={0,5,-28};
      h.cat.pos={0,0,0};
      // Walk drains 1.5%/s; sprint drains 3.0%/s.
