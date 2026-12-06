@@ -1,4 +1,6 @@
 #version 330 core
+// FONTE: Modelo de iluminacao Blinn-Phong baseado nas aulas de INF01047 (INF/UFRGS).
+// FONTE: Funcao de hash pseudoaleatorio GLSL padrao (fract(sin(dot(...))*43758.5453)), The Book of Shaders.
 in vec3 vWorldPos;
 in vec3 vWorldNormal;
 in vec2 vUV;
