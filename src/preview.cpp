@@ -126,17 +126,19 @@ GLuint create_program() {
     if(!ok) {char msg[2048];glGetProgramInfoLog(id,sizeof(msg),nullptr,msg);std::cerr<<"Link: "<<msg<<'\n';glDeleteProgram(id);id=0;}
     glDeleteShader(vs);glDeleteShader(fs);return id;
 }
-GLuint load_texture(const char* file) {
+// atlas=true: color-atlas textures (one flat cell per material). No mipmaps, so distant
+// levels never blend neighbouring cells into the wrong color.
+GLuint load_texture(const char* file, bool atlas=false) {
     int w=0,h=0,ch=0;stbi_set_flip_vertically_on_load(true);
     unsigned char* pix=stbi_load(file,&w,&h,&ch,0);
     if(!pix) {std::cerr<<"Textura indisponivel: "<<file<<'\n';return 0;}
     GLenum format=ch==4?GL_RGBA:ch==3?GL_RGB:GL_RED;
     GLuint t=0;glGenTextures(1,&t);glBindTexture(GL_TEXTURE_2D,t);
     glTexImage2D(GL_TEXTURE_2D,0,format,w,h,0,format,GL_UNSIGNED_BYTE,pix);
-    glGenerateMipmap(GL_TEXTURE_2D);
-    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_REPEAT);
-    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_REPEAT);
-    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST_MIPMAP_NEAREST);
+    if(!atlas)glGenerateMipmap(GL_TEXTURE_2D);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,atlas?GL_CLAMP_TO_EDGE:GL_REPEAT);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,atlas?GL_CLAMP_TO_EDGE:GL_REPEAT);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,atlas?GL_NEAREST:GL_NEAREST_MIPMAP_NEAREST);
     glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
     stbi_image_free(pix);return t;
 }
@@ -144,21 +146,41 @@ GLuint load_texture(const char* file) {
 // Render objects reuse the mesh data while each instance has an independent Model matrix.
 struct Render {
     GLuint program=0, groundTex=0, brickTex=0, metalTex=0, smokeTex=0;
+    // Default 2D texture for every object without an image of its own (see draw()).
+    GLuint detailTex=0;
     Mesh cube,sphere,chadSkin,chadHair,chadTank,chadShort;
+    // Low-poly CC0 models converted by scripts/converter_glb_obj.py (see data/FONTES.txt).
+    // Each one has its own 2D color-atlas texture, addressed by the OBJ texture coordinates.
+    static constexpr int BETINHA_MODELS=3;
+    Mesh teodora,betinha[BETINHA_MODELS],drone,churu;
+    GLuint teodoraTex=0,betinhaTex[BETINHA_MODELS]={0,0,0},droneTex=0,churuTex=0;
     GLuint quadVao=0, quadVbo=0;
-    GLint uModel=-1,uColor=-1,uTextured=-1,uTile=-1,uBoxUV=-1,uObjectScale=-1,uAlpha=-1,uSmoke=-1,uTime=-1;
+    GLint uModel=-1,uColor=-1,uTile=-1,uBoxUV=-1,uObjectScale=-1,uAlpha=-1,uSmoke=-1,uTime=-1;
     glm::vec3 currentCam{0,1,10};
     bool init(){
         program=create_program();if(!program)return false;
         if(!cube.load("../../data/cube.obj")||!sphere.load("../../data/sphere.obj")||
            !chadSkin.load("../../data/chad_skin.obj")||!chadHair.load("../../data/chad_hair.obj")||
            !chadTank.load("../../data/chad_tank.obj")||!chadShort.load("../../data/chad_short.obj"))return false;
+        const char* betinhaFiles[BETINHA_MODELS]={"betinha_casual","betinha_vestido","betinha_loira"};
+        if(!teodora.load("../../data/teodora.obj")||!drone.load("../../data/drone.obj")||!churu.load("../../data/churu.obj"))return false;
+        teodoraTex=load_texture("../../data/teodora.png",true);
+        droneTex=load_texture("../../data/drone.png",true);
+        churuTex=load_texture("../../data/churu.png",true);
+        for(int i=0;i<BETINHA_MODELS;i++){
+            std::string base=std::string("../../data/")+betinhaFiles[i];
+            if(!betinha[i].load(base+".obj"))return false;
+            betinhaTex[i]=load_texture((base+".png").c_str(),true);
+            if(!betinhaTex[i])return false;
+        }
+        if(!teodoraTex||!droneTex||!churuTex)return false;
         groundTex=load_texture("../../data/rocky_terrain_02_diff_1k.jpg");
         brickTex=load_texture("../../data/red_brick_diff_1k.jpg");
         metalTex=load_texture("../../data/metal.png");
+        detailTex=load_texture("../../data/detalhe.png");
         glUseProgram(program);
         uModel=glGetUniformLocation(program,"uModel");uColor=glGetUniformLocation(program,"uColor");
-        uTextured=glGetUniformLocation(program,"uTextured");uTile=glGetUniformLocation(program,"uTile");
+        uTile=glGetUniformLocation(program,"uTile");
         uBoxUV=glGetUniformLocation(program,"uBoxUV");uObjectScale=glGetUniformLocation(program,"uObjectScale");
         uAlpha=glGetUniformLocation(program,"uAlpha");uSmoke=glGetUniformLocation(program,"uSmoke");uTime=glGetUniformLocation(program,"uTime");
         glUniform1f(uAlpha,1.f);glUniform1i(uSmoke,0);
@@ -219,7 +241,7 @@ struct Render {
         glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
         glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
         glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
-        return groundTex&&brickTex&&metalTex&&smokeTex;
+        return groundTex&&brickTex&&metalTex&&smokeTex&&detailTex;
     }
     void begin(const glm::mat4& view,const glm::mat4& projection,const glm::vec3& cam){
         currentCam=cam;glUseProgram(program);glUniform1i(uSmoke,0);glUniform1f(uAlpha,1.f);
@@ -227,23 +249,26 @@ struct Render {
         glUniformMatrix4fv(glGetUniformLocation(program,"uProjection"),1,GL_FALSE,glm::value_ptr(projection));
         glUniform3fv(glGetUniformLocation(program,"uCameraPosition"),1,glm::value_ptr(cam));
     }
-    // tiles: repeticoes da textura. Com boxSize != 0 (caixas texturizadas), passa a ser
-    // repeticoes por metro, e o UV vem do tamanho real de cada face: a imagem nao estica.
+    // Every object is texture-mapped. tiles: texture repetitions. With boxSize != 0 the UV is a
+    // planar projection of the object coordinates scaled by that size (meters), so tiles becomes
+    // repetitions per meter and the image never stretches. texture=0 means "no image of its own":
+    // the detail texture (data/detalhe.png) is used, projected per meter, tinted by color.
     void draw(const Mesh& mesh,const glm::mat4& transform,glm::vec3 color,GLuint texture=0,float tiles=1,
               glm::vec3 boxSize=glm::vec3(0))const{
+        if(!texture){texture=detailTex;tiles=1;if(boxSize==glm::vec3(0))boxSize=glm::vec3(1);}
         glUniformMatrix4fv(uModel,1,GL_FALSE,glm::value_ptr(transform));
         glUniform3fv(uColor,1,glm::value_ptr(color));
-        glUniform1i(uTextured,texture!=0);glUniform1f(uTile,tiles);
+        glUniform1f(uTile,tiles);
         glUniform1i(uBoxUV,boxSize!=glm::vec3(0));glUniform3fv(uObjectScale,1,glm::value_ptr(boxSize));
         glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,texture);mesh.draw();
     }
     void box(glm::mat4 parent,glm::vec3 local,glm::vec3 size,glm::vec3 color,
         float rx=0,float ry=0,float rz=0,GLuint texture=0,float perMeter=1)const{
         glm::mat4 m=cg::model(parent,local,size,rx,ry,rz)*cg::translate({0,.5f,0});
-        draw(cube,m,color,texture,perMeter,texture?size:glm::vec3(0));
+        draw(cube,m,color,texture,perMeter,size);
     }
     void ball(glm::mat4 parent,glm::vec3 local,glm::vec3 size,glm::vec3 color)const{
-        draw(sphere,cg::model(parent,local,size),color);
+        draw(sphere,cg::model(parent,local,size),color,0,1,size);
     }
     void smokePlume(glm::vec3 worldPos,float width,float height,float timePhase,glm::vec3 tint,float alpha)const{
         glm::vec3 toCam=currentCam-worldPos;toCam.y=0;
@@ -260,9 +285,12 @@ struct Render {
     }
     void destroy(){
       cube.destroy();sphere.destroy();chadSkin.destroy();chadHair.destroy();chadTank.destroy();chadShort.destroy();
+      teodora.destroy();drone.destroy();churu.destroy();
+      for(int i=0;i<BETINHA_MODELS;i++){betinha[i].destroy();if(betinhaTex[i])glDeleteTextures(1,&betinhaTex[i]);}
+      if(teodoraTex)glDeleteTextures(1,&teodoraTex);if(droneTex)glDeleteTextures(1,&droneTex);if(churuTex)glDeleteTextures(1,&churuTex);
       if(groundTex)glDeleteTextures(1,&groundTex);
       if(brickTex)glDeleteTextures(1,&brickTex);
-      if(metalTex)glDeleteTextures(1,&metalTex);if(smokeTex)glDeleteTextures(1,&smokeTex);if(quadVbo)glDeleteBuffers(1,&quadVbo);if(quadVao)glDeleteVertexArrays(1,&quadVao);
+      if(metalTex)glDeleteTextures(1,&metalTex);if(detailTex)glDeleteTextures(1,&detailTex);if(smokeTex)glDeleteTextures(1,&smokeTex);if(quadVbo)glDeleteBuffers(1,&quadVbo);if(quadVao)glDeleteVertexArrays(1,&quadVao);
       if(program)glDeleteProgram(program);
     }
 };
@@ -281,50 +309,24 @@ struct Cat {
             if(scaleTimer==0.f)scaleAnim={1.f,1.f,1.f};
         }
     }
-    void draw(const Render& r,float t)const{
-        const glm::vec3 orange{.99f,.39f,.08f},dark{.30f,.16f,.13f},cream{1.0f,.81f,.52f};
+    void draw(const Render& r,float)const{
+        // Textured low-poly mesh (data/teodora.obj). Walking adds a bob and a side-to-side waddle,
+        // and scaleAnim is the user-triggered scale transformation (damage and actions).
         float bob=.035f*std::sin(walkPhase*2)*motion;
-        glm::mat4 root=cg::translate(pos+glm::vec3(0,bob,0))*cg::rotate_y(yaw)*cg::scale(scaleAnim);
-        r.ball(root,{0,.56f,.08f},{.42f,.34f,.66f},orange);
-        r.ball(root,{0,.65f,-.55f},{.35f,.34f,.33f},orange);
-        r.ball(root,{0,.41f,-.76f},{.19f,.13f,.13f},cream);
-        r.ball(root,{-.13f,.70f,-.84f},{.06f,.08f,.044f},dark);
-        r.ball(root,{ .13f,.70f,-.84f},{.06f,.08f,.044f},dark);
-        r.ball(root,{0,.47f,-.90f},{.05f,.05f,.05f},{.93f,.44f,.45f});
-        for(float side:{-1.f,1.f}){
-            r.box(root,{side*.23f,1.f,-.61f},{.18f,.28f,.14f},orange,0,0,side*.3f);
-            r.ball(root,{side*.23f,.96f,-.69f},{.07f,.12f,.04f},{.97f,.64f,.52f});
-        }
-        for(int i=0;i<4;i++){
-            float sx=i%2==0?-1.f:1.f,sz=i<2?-.32f:.47f;
-            float ph=walkPhase+(i==0||i==3?0.f:PI);
-            glm::mat4 hip=root*cg::translate({sx*.27f,.43f,sz})*cg::rotate_x(motion*.39f*std::sin(ph));
-            r.ball(hip,{0,-.25f,0},{.15f,.26f,.16f},orange);
-            r.ball(hip,{0,-.42f,-.05f},{.17f,.1f,.18f},cream);
-        }
-        for(int i=0;i<5;i++){
-            float u=i/4.f,sway=.16f*std::sin(t*2.9f+u*1.7f);
-            r.ball(root,{sway*u,.71f+u*.38f,.71f+u*.49f},
-                {.14f-u*.035f,.14f-u*.035f,.23f},i%2?dark:orange);
-        }
-        r.box(root,{0,.86f,.02f},{.51f,.075f,.31f},dark);
+        float waddle=.07f*std::sin(walkPhase)*motion;
+        glm::mat4 root=cg::translate(pos+glm::vec3(0,bob,0))*cg::rotate_y(yaw)*cg::rotate_z(waddle)*cg::scale(scaleAnim);
+        r.draw(r.teodora,root,glm::vec3(1.f),r.teodoraTex);
     }
 };
 
 struct Beta {
     glm::vec3 pos;int hp=3;bool saved=false;float alert=0;
+    int model=0;float facing=0; // which of the Render::betinha meshes, and the base heading
     bool alive()const{return !saved&&hp>0;}
     void draw(const Render& r,float t)const{
         if(!alive())return;
-        glm::mat4 root=cg::translate(pos)*cg::rotate_y(.18f*std::sin(t));
-        const glm::vec3 jacket{.26f,.53f,.71f},skin{.89f,.69f,.53f};
-        r.box(root,{0,.95f,0},{.58f,.78f,.34f},jacket);
-        r.ball(root,{0,1.58f,0},{.25f,.27f,.24f},skin);
-        r.ball(root,{0,1.77f,.02f},{.27f,.09f,.25f},{.22f,.19f,.16f});
-        for(float s:{-1.f,1.f}){
-          r.box(root,{s*.17f,.30f,0},{.17f,.60f,.22f},{.19f,.23f,.30f});
-          r.box(root,{s*.39f,1.f,0},{.16f,.59f,.18f},skin);
-        }
+        glm::mat4 root=cg::translate(pos)*cg::rotate_y(facing+.18f*std::sin(t));
+        r.draw(r.betinha[model],root,glm::vec3(1.f),r.betinhaTex[model]);
         glm::vec3 beacon=alert>0?glm::vec3(1,.14f,.13f):glm::vec3(.2f,1.f,.57f);
         r.ball(glm::mat4(1),pos+glm::vec3(0,2.25f+.1f*std::sin(t*3),0),{.14f,.14f,.14f},beacon);
     }
@@ -379,15 +381,11 @@ struct Drone {
         glm::vec3 vel=dB*duDt;
         if(vel.x*vel.x+vel.z*vel.z>1e-5f) yaw=std::atan2(-vel.x,-vel.z);
     }
-    void draw(const Render& r,float t)const{
-        glm::mat4 root=cg::translate(pos)*cg::rotate_y(yaw);
-        r.box(root,{0,0,0},{.65f,.24f,.52f},{.35f,.43f,.48f},0,0,0,r.metalTex,1.f);
-        for(float s:{-1.f,1.f}){
-          r.box(root,{s*.54f,.03f,0},{.60f,.07f,.08f},{.57f,.64f,.65f},0,0,0,r.metalTex,1.f);
-          r.ball(root,{s*.78f,.08f,0},{.28f,.025f,.28f},{.12f,.14f,.17f});
-        }
-        glm::vec3 eyeCol=spotting?glm::vec3(1.f,.08f,.05f):glm::vec3(.94f,.13f+.12f*std::sin(t*7),.12f);
-        r.ball(root,{0,-.17f,-.26f},{.18f,.14f,.15f},eyeCol);
+    void draw(const Render& r,float)const{
+        // Textured low-poly mesh (data/drone.obj, origin at its base): lowered by half its
+        // height so the Bezier point is the drone's center. Turns reddish while it sees the cat.
+        glm::mat4 root=cg::translate(pos)*cg::rotate_y(yaw)*cg::translate({0,-.48f,0});
+        r.draw(r.drone,root,spotting?glm::vec3(1.f,.55f,.5f):glm::vec3(1.f),r.droneTex);
         // Surveillance footprint marker projected on the arena floor directly beneath the drone.
         glm::vec3 scanCol=spotting?glm::vec3(1.f,.12f,.08f):glm::vec3(.95f,.72f,.16f);
         r.ball(glm::mat4(1),{pos.x,.04f,pos.z},{2.55f,.03f,2.55f},scanCol);
@@ -502,6 +500,8 @@ struct Game {
     for(int i=0;i<3;i++){
       std::vector<glm::vec3> avoid=used;if(i<(int)prevBetas.size())avoid.push_back(prevBetas[i]);
       glm::vec3 p=randomSpawn(.5f,7.f,avoid,4.f);used.push_back(p);betas.push_back({p,3,false,0});
+      // Varied survivors: each Betinha gets a different model and a random heading.
+      betas.back().model=i%Render::BETINHA_MODELS;betas.back().facing=2.f*PI*rand01();
     }
     chads.clear();std::vector<glm::vec3> chadPos;
     const float speeds[3]={1.65f,1.7f,1.8f};
@@ -869,7 +869,8 @@ void capturePPM(const std::string& filename){
 } // namespace
 
 int main(int argc,char**argv){
- int maxFrames=0;std::string capture;bool demo=false,thirdPerson=false,selfTest=false,hasSeed=false;
+ int maxFrames=0;std::string capture;bool demo=false,thirdPerson=false,selfTest=false,hasSeed=false,hasOrbit=false;
+ float orbitArgs[3]={0,.17f,3.7f};int perto=-1;
  unsigned int seed=std::random_device{}();
  for(int i=1;i<argc;i++){
     std::string a=argv[i];
@@ -879,6 +880,10 @@ int main(int argc,char**argv){
     if(a=="--third-person")thirdPerson=true;
     if(a=="--self-test")selfTest=true;
     if(a=="--seed"&&i+1<argc){seed=static_cast<unsigned int>(std::strtoul(argv[++i],nullptr,10));hasSeed=true;}
+    // Capture helpers (screenshots for the report/video): fixed orbital camera, and
+    // --perto N keeps the cat next to Betinha N (0-2) or under the drone (3).
+    if(a=="--orbit"&&i+3<argc){hasOrbit=true;for(float& v:orbitArgs)v=std::strtof(argv[++i],nullptr);}
+    if(a=="--perto"&&i+1<argc)perto=std::atoi(argv[++i]);
  }
  if(!selfTest)std::cout<<"Semente: "<<seed<<(hasSeed?" (fixa)":"")<<"  (use --seed "<<seed<<" para repetir)\n";
  if(selfTest){
@@ -956,6 +961,13 @@ int main(int argc,char**argv){
      for(const auto& v:vs){glm::vec3 a=glm::abs(v.n);if(std::max(a.x,std::max(a.y,a.z))<.999f)return 72;} // flat fallback
      if(!loadObjVertices("../../data/chad_skin.obj",vs,&os))return 73;
      if(os.authoredUVs!=vs.size()||os.authoredNormals!=vs.size())return 74;
+     // Converted CC0 models: every corner has its own normal and atlas UV, feet at y=0.
+     for(const char* f:{"teodora","betinha_casual","betinha_vestido","betinha_loira","drone","churu"}){
+       if(!loadObjVertices(std::string("../../data/")+f+".obj",vs,&os))return 75;
+       if(os.authoredUVs!=vs.size()||os.authoredNormals!=vs.size())return 76;
+       float minY=1e9f;for(const auto& v:vs){minY=std::min(minY,v.p.y);if(v.uv.x<0||v.uv.x>1||v.uv.y<0||v.uv.y>1)return 77;}
+       if(std::abs(minY)>.01f)return 78;
+     }
    }
    std::cout<<"OK: colisoes (paredes/entidades/drone/camera), resgates, vitoria, Bezier+tangente, escala, hidratacao, fedor (5m), miado sonico, spawns aleatorios, estado entre rodadas e leitura de OBJ (vn/vt).\n";
    return 0;
@@ -971,6 +983,7 @@ int main(int argc,char**argv){
  }
  glEnable(GL_DEPTH_TEST);glEnable(GL_CULL_FACE);glCullFace(GL_BACK);
  Input st;st.game=Game(seed);st.fps=!thirdPerson;glfwSetWindowUserPointer(window,&st);
+ if(hasOrbit){st.fps=false;st.orbitYaw=orbitArgs[0];st.orbitPitch=orbitArgs[1];st.orbitDist=orbitArgs[2];}
  glfwSetKeyCallback(window,key_cb);glfwSetCursorPosCallback(window,mouse_cb);
  glfwSetMouseButtonCallback(window,button_cb);glfwSetScrollCallback(window,scroll_cb);
  glfwSetInputMode(window,GLFW_CURSOR,GLFW_CURSOR_DISABLED);
@@ -1001,12 +1014,18 @@ int main(int argc,char**argv){
        if(!st.fps&&glm::length(move)>.02f)facing=std::atan2(-move.x,-move.z);
        st.game.update(fixedStep,move,key(GLFW_KEY_LEFT_SHIFT)||key(GLFW_KEY_RIGHT_SHIFT),facing);
      }
+     if(perto>=0&&perto<(int)st.game.betas.size()){
+       // Cat 1.8 m from the Betinha, on the side facing the corridor center; camera behind the cat.
+       glm::vec3 target=st.game.betas[perto].pos,toCenter=glm::vec3(0,0,-9)-target;toCenter.y=0;
+       st.game.cat.pos=target+glm::normalize(toCenter)*1.8f;
+       glm::vec3 d=target-st.game.cat.pos;st.orbitYaw=std::atan2(-d.x,-d.z);st.game.cat.yaw=st.orbitYaw;
+     }else if(perto>=0)st.game.cat.pos={st.game.drone.pos.x,0,st.game.drone.pos.z};
      glm::vec3 camera,focus;
      if(st.fps){
        camera=st.game.cat.pos+glm::vec3(0,.73f,0)+cg::forward(st.yaw)*.56f;
        focus=camera+cg::forward(st.yaw,st.pitch)*6.f;
      }else{
-       focus=st.game.cat.pos+glm::vec3(0,.67f,0);
+       focus=perto==3?st.game.drone.pos:st.game.cat.pos+glm::vec3(0,.67f,0);
        glm::vec3 direction=cg::forward(st.orbitYaw,st.orbitPitch);
        camera=focus-direction*st.orbitDist+glm::vec3(0,.18f,0);
        camera=clampCameraToWalls(focus,camera,.35f,st.game.walls);

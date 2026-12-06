@@ -1,0 +1,5 @@
+# Gerado por scripts/converter_glb_obj.py
+newmtl atlas
+Kd 1 1 1
+Ks 0 0 0
+map_Kd churu.png
