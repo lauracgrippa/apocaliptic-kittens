@@ -372,3 +372,18 @@ Partes criadas/alteradas por IA:
 - `scripts/gerar_textura_detalhe.py` e `data/detalhe.png`: textura procedural usada como padrão nos objetos sem imagem própria;
 - `src/preview.cpp`: Teodora, Betinhas (modelo diferente por Betinha e direção sorteada) e Drone desenhados com as malhas e texturas novas; texturas-atlas carregadas sem mipmap; `Render::draw` sempre aplica uma textura 2D (a própria, o atlas ou `detalhe.png` projetada por metro, sem esticar); opções `--orbit` e `--perto` para capturas de tela; testes 75–78 no `--self-test`;
 - `src/preview_fragment.glsl`: o mosqueado procedural calculado no shader foi trocado pela amostragem da textura em todos os objetos.
+
+## P2, item 19 (Sistema de fases progressivas R(F), B(F), C(F), Cmax(F) e 1→2 drones) (2026-12-06)
+
+Ferramenta de IA utilizada: Antigravity (Gemini 4 Neon).
+
+Prompt do usuário (lauracgrippa):
+- `sim` (seguir para P2 #19 — sistema de fases progressivas conforme as fórmulas do `SPEC.md`)
+
+Partes alteradas por IA em `src/preview.cpp`:
+- Funções exatas do `SPEC.md`: `phaseRescueGoal(F) = min(2 + floor(F/2), 5)`, `phaseTotalBetas(F) = R(F) + 1`, `phaseTotalChads(F) = 3 + 2(F - 1)`, `phaseMaxActiveChads(F) = min(2 + floor((F - 1)/2), 5)` e `phaseDroneCount(F) = (F >= 4 ? 2 : 1)`;
+- Suporte a múltiplos drones (`std::vector<Drone> drones`): 1 drone nas fases 1–3 e 2 drones em curvas de Bézier cúbicas distintas a partir da fase 4;
+- Geração controlada de reforços de Chads (`spawnChad`, `chadSpawnTimer = 3,5 s`) respeitando `Cmax(F)`, `C(F)` e distâncias mínimas em relação à Teodora, Betinhas e demais Chads;
+- HUD atualizado com contador total de Chads restantes da fase (`remainingChads()`), mensagem inicial dinâmica (`FASE X: SALVE Y BETINHAS!`) e alerta de detecção para qualquer drone ativo (`anyDroneSpotting()`);
+- Nova flag `--phase N` na linha de comando para iniciar diretamente em qualquer fase (útil para testes e demonstração da fase 4 com 2 drones);
+- `--self-test`: novos testes 79–86 validando todas as fórmulas de `F = 1` a `F = 7`, avanço até a fase 4 com 2 drones e spawn controlado de reforço de Chads.
