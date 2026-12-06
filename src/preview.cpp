@@ -30,44 +30,65 @@ constexpr int WIDTH = 1280, HEIGHT = 720;
 float clamp(float v, float lo, float hi) { return std::max(lo, std::min(v, hi)); }
 
 struct Vertex { glm::vec3 p, n; glm::vec2 uv; };
+struct ObjStats { size_t triangles=0, authoredNormals=0, authoredUVs=0; };
+// Reads a triangulated OBJ into a flat vertex list (no OpenGL, so --self-test can check it).
+// Normals: the authored vn of each corner when the file has them (smooth shading where the
+// artist made it smooth); otherwise the face normal (flat shading). An authored normal that
+// points against the face winding is kept, since it reflects the intended shading.
+// UVs: the authored vt when present; otherwise a planar projection on the dominant axis of the
+// face normal, in object units, so the texture keeps its proportions.
+bool loadObjVertices(const std::string& file, std::vector<Vertex>& data, ObjStats* stats=nullptr) {
+    tinyobj::attrib_t attrib;
+    std::vector<tinyobj::shape_t> shapes;
+    std::vector<tinyobj::material_t> materials;
+    std::string warning, error;
+    if (!tinyobj::LoadObj(&attrib, &shapes, &materials, &warning, &error, file.c_str(), "../../data/", true)) {
+        std::cerr << "OBJ nao encontrado: " << file << " " << error << '\n'; return false;
+    }
+    ObjStats st;
+    data.clear();
+    for (const auto& shape : shapes) {
+        size_t off=0;
+        for (int faceCount : shape.mesh.num_face_vertices) {
+            if (faceCount != 3) { off += faceCount; continue; }
+            glm::vec3 p[3];
+            for (int k=0;k<3;k++) {
+                int id=shape.mesh.indices[off+k].vertex_index;
+                if (id<0 || 3*id+2 >= static_cast<int>(attrib.vertices.size())) return false;
+                p[k] = glm::vec3(attrib.vertices[3*id], attrib.vertices[3*id+1], attrib.vertices[3*id+2]);
+            }
+            glm::vec3 faceNormal = glm::cross(p[1]-p[0],p[2]-p[0]);
+            if (glm::length(faceNormal)<0.00001f) { off+=3; continue; }
+            faceNormal=glm::normalize(faceNormal);
+            st.triangles++;
+            for (int k=0;k<3;k++) {
+                const auto& idx=shape.mesh.indices[off+k];
+                glm::vec3 n=faceNormal;
+                if (idx.normal_index>=0 && static_cast<size_t>(3*idx.normal_index+2)<attrib.normals.size()) {
+                    glm::vec3 vn(attrib.normals[3*idx.normal_index],attrib.normals[3*idx.normal_index+1],
+                                 attrib.normals[3*idx.normal_index+2]);
+                    if (glm::length(vn)>0.00001f) { n=glm::normalize(vn); st.authoredNormals++; }
+                }
+                glm::vec2 uv;
+                if (idx.texcoord_index>=0 && static_cast<size_t>(2*idx.texcoord_index+1)<attrib.texcoords.size()) {
+                    uv={attrib.texcoords[2*idx.texcoord_index],attrib.texcoords[2*idx.texcoord_index+1]};
+                    st.authoredUVs++;
+                } else if (std::abs(faceNormal.y)>.6f) uv={p[k].x+.5f,p[k].z+.5f};
+                else if (std::abs(faceNormal.z)>.6f) uv={p[k].x+.5f,p[k].y+.5f};
+                else uv={p[k].z+.5f,p[k].y+.5f};
+                data.push_back({p[k],n,uv});
+            }
+            off+=3;
+        }
+    }
+    if (stats) *stats=st;
+    return !data.empty();
+}
 struct Mesh {
     GLuint vao=0, vbo=0; GLsizei count=0;
     bool load(const std::string& file) {
-        tinyobj::attrib_t attrib;
-        std::vector<tinyobj::shape_t> shapes;
-        std::vector<tinyobj::material_t> materials;
-        std::string warning, error;
-        if (!tinyobj::LoadObj(&attrib, &shapes, &materials, &warning, &error, file.c_str(), "../../data/", true)) {
-            std::cerr << "OBJ nao encontrado: " << file << " " << error << '\n'; return false;
-        }
         std::vector<Vertex> data;
-        for (const auto& shape : shapes) {
-            size_t off=0;
-            for (int faceCount : shape.mesh.num_face_vertices) {
-                if (faceCount != 3) { off += faceCount; continue; }
-                glm::vec3 p[3];
-                for (int k=0;k<3;k++) {
-                    int id=shape.mesh.indices[off+k].vertex_index;
-                    if (id<0 || 3*id+2 >= static_cast<int>(attrib.vertices.size())) return false;
-                    p[k] = glm::vec3(attrib.vertices[3*id], attrib.vertices[3*id+1], attrib.vertices[3*id+2]);
-                }
-                glm::vec3 normal = glm::cross(p[1]-p[0],p[2]-p[0]);
-                if (glm::length(normal)<0.00001f) { off+=3; continue; }
-                normal=glm::normalize(normal);
-                for (int k=0;k<3;k++) {
-                    const auto& idx=shape.mesh.indices[off+k];
-                    glm::vec2 uv;
-                    if (idx.texcoord_index>=0 && static_cast<size_t>(2*idx.texcoord_index+1)<attrib.texcoords.size()) {
-                        uv={attrib.texcoords[2*idx.texcoord_index],attrib.texcoords[2*idx.texcoord_index+1]};
-                    } else if (std::abs(normal.y)>.6f) uv={p[k].x+.5f,p[k].z+.5f};
-                    else if (std::abs(normal.z)>.6f) uv={p[k].x+.5f,p[k].y+.5f};
-                    else uv={p[k].z+.5f,p[k].y+.5f};
-                    data.push_back({p[k],normal,uv});
-                }
-                off+=3;
-            }
-        }
-        if (data.empty()) return false;
+        if (!loadObjVertices(file, data)) return false;
         count=static_cast<GLsizei>(data.size());
         glGenVertexArrays(1,&vao); glGenBuffers(1,&vbo);
         glBindVertexArray(vao); glBindBuffer(GL_ARRAY_BUFFER,vbo);
@@ -924,7 +945,19 @@ int main(int argc,char**argv){
    // Hydration is carried into the next round on victory and refilled on a full restart.
    Game hy(5);hy.hydration=40.f;hy.reset(true);if(hy.hydration!=40.f)return 65;
    hy.reset(false);if(hy.hydration!=100.f)return 66;
-   std::cout<<"OK: colisoes (paredes/entidades/drone/camera), resgates, vitoria, Bezier+tangente, escala, hidratacao, fedor (5m), miado sonico, spawns aleatorios e estado entre rodadas.\n";
+   // OBJ loader: authored vn/vt are used when present; flat normals only as a fallback.
+   {
+     std::vector<Vertex> vs;ObjStats os;
+     if(!loadObjVertices("../../data/sphere.obj",vs,&os))return 67;
+     if(os.authoredNormals!=vs.size())return 68;
+     for(const auto& v:vs)if(glm::dot(v.n,glm::normalize(v.p))<.95f)return 69; // smooth: n follows the surface
+     if(!loadObjVertices("../../data/cube.obj",vs,&os))return 70;
+     if(os.authoredNormals!=0)return 71;
+     for(const auto& v:vs){glm::vec3 a=glm::abs(v.n);if(std::max(a.x,std::max(a.y,a.z))<.999f)return 72;} // flat fallback
+     if(!loadObjVertices("../../data/chad_skin.obj",vs,&os))return 73;
+     if(os.authoredUVs!=vs.size()||os.authoredNormals!=vs.size())return 74;
+   }
+   std::cout<<"OK: colisoes (paredes/entidades/drone/camera), resgates, vitoria, Bezier+tangente, escala, hidratacao, fedor (5m), miado sonico, spawns aleatorios, estado entre rodadas e leitura de OBJ (vn/vt).\n";
    return 0;
  }
  if(!glfwInit()){std::cerr<<"GLFW sem suporte a video/driver.\n";return 1;}

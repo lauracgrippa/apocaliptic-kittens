@@ -344,3 +344,16 @@ Feito por IA:
 - PRs #6 e #7 comentadas e fechadas, remoto atualizado para `lauracgrippa/apocaliptic-kittens` e PR da `knorst` para a `main` aberta;
 - validado no Windows (MinGW64): build limpo, `--self-test` OK e captura renderizada;
 - origem do V1 (`3fcfc34`) confirmada pelo histórico da sessão do Claude Code de 2026-11-09; incluídos neste arquivo o registro da conversa de concepção e a entrada da integração do V1.
+
+## P1, item 6: leitura de normais (vn) e UVs (vt) dos .obj (2026-12-06)
+
+Ferramenta de IA utilizada: Claude Code (Claude Opus 5.5).
+
+Prompts do usuário (Henrique Knorst):
+- `atualiza a knorst com a main e vsamos seguir com a p1`
+- `fechei, pode seguir` (o executável estava aberto e bloqueava o link)
+
+Partes alteradas por IA em `src/preview.cpp`:
+- `loadObjVertices(...)`: leitura do `.obj` separada do OpenGL. Usa a normal `vn` de cada vértice quando o arquivo a traz (sombreamento suave onde a malha foi modelada assim) e a normal da face só como alternativa (sombreamento facetado); usa a coordenada `vt` quando presente e, na falta dela, projeção planar pelo eixo dominante da normal da face;
+- `Mesh::load`: passa a usar `loadObjVertices`;
+- `--self-test`: testes 67–74 (normais suaves do `sphere.obj`, normais de face do `cube.obj`, `vn`/`vt` do `chad_skin.obj`).
