@@ -270,6 +270,18 @@ struct Render {
     void ball(glm::mat4 parent,glm::vec3 local,glm::vec3 size,glm::vec3 color)const{
         draw(sphere,cg::model(parent,local,size),color,0,1,size);
     }
+    void auraRadar(glm::vec3 worldPos,float radius,float timePhase,glm::vec3 tint,float alpha)const{
+        // Horizontal disc perpendicular to the Chad's Y axis, spanning exact radius (5.0 m).
+        glm::mat4 m=cg::translate(worldPos)*cg::rotate_x(-PI*.5f)*cg::scale({radius*2.f,radius*2.f,1.f});
+        glUniformMatrix4fv(uModel,1,GL_FALSE,glm::value_ptr(m));
+        glUniform3fv(uColor,1,glm::value_ptr(tint));
+        glUniform1f(uAlpha,alpha);
+        glUniform1f(uTime,timePhase);
+        glUniform1i(uSmoke,2);
+        glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,detailTex);
+        glBindVertexArray(quadVao);glDrawArrays(GL_TRIANGLES,0,6);glBindVertexArray(0);
+        glUniform1i(uSmoke,0);glUniform1f(uAlpha,1.f);
+    }
     void smokePlume(glm::vec3 worldPos,float width,float height,float timePhase,glm::vec3 tint,float alpha)const{
         glm::vec3 toCam=currentCam-worldPos;toCam.y=0;
         float yaw=glm::length(toCam)>.001f?std::atan2(toCam.x,toCam.z):0.f;
@@ -343,11 +355,18 @@ struct Chad {
         r.draw(r.chadHair,  root, {.25f,.16f,.10f});
         r.draw(r.chadTank,  root, {.18f,.19f,.21f});
         r.draw(r.chadShort, root, {.92f,.93f,.95f});
-        // Fedor do Chad: plumas pixel-art em espiral subindo da cintura (y=0.95) ate acima da cabeca (y=2.95)
+        r.ball(glm::mat4(1),pos+glm::vec3(0,2.95f+.09f*std::sin(t*3),0),
+          {.13f,.13f,.13f},{1.f,.12f,.12f});
+    }
+    void drawAura(const Render& r,float t)const{
+        if(!alive())return;
         glEnable(GL_BLEND);
         glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
         glDepthMask(GL_FALSE);
         glDisable(GL_CULL_FACE);
+        // Aura Chad: circulo horizontal quase transparente na altura da cintura (y=1.02) com efeito radar de 0 a 5 m.
+        r.auraRadar({pos.x,1.02f,pos.z},5.0f,t,{.20f,.96f,.36f},.48f);
+        // Fedor do Chad: plumas pixel-art em espiral subindo da cintura (y=0.95) ate acima da cabeca (y=2.95)
         for(int i=0;i<3;i++){
             float ang = t*1.4f + i*(2.f*PI/3.f);
             float rad = 0.28f;
@@ -359,8 +378,6 @@ struct Chad {
         glEnable(GL_CULL_FACE);
         glDepthMask(GL_TRUE);
         glDisable(GL_BLEND);
-        r.ball(glm::mat4(1),pos+glm::vec3(0,2.95f+.09f*std::sin(t*3),0),
-          {.13f,.13f,.13f},{1.f,.12f,.12f});
     }
 };
 struct Drone {
@@ -680,6 +697,9 @@ struct Game {
     for(auto& ch:chads)ch.draw(r,time);
     for(auto& s:shots)r.ball(glm::mat4(1),s.pos,{.20f,.20f,.20f},{.47f,.76f,1.f});
     for(auto& p:particles)r.ball(glm::mat4(1),p.pos,{.07f,.07f,.07f},p.color);
+  }
+  void drawTranslucent(const Render& r)const{
+    for(auto& ch:chads)ch.drawAura(r,time);
   }
 };
 
@@ -1084,6 +1104,7 @@ int main(int argc,char**argv){
      // nao e desenhado. Somente as orelhas do overlay FPS aparecem no HUD.
      // Terceira pessoa: renderiza a gata integralmente.
      if(!st.fps)st.game.cat.draw(renderer,st.game.time);
+     st.game.drawTranslucent(renderer);
      drawHUD(hud,st);
      if(!capture.empty()&&maxFrames>0&&frame+1==maxFrames)capturePPM(capture);
      int w=WIDTH,h=HEIGHT;glfwGetFramebufferSize(window,&w,&h);
