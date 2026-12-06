@@ -391,6 +391,36 @@ struct Drone {
         r.ball(glm::mat4(1),{pos.x,.04f,pos.z},{2.55f,.03f,2.55f},scanCol);
     }
 };
+struct Puddle {
+    glm::vec3 pos;float radius=1.15f,phase=0.f;
+    void draw(const Render& r,float t)const{
+        // Translucent textured water puddle on the floor with variable radius and animated ripple.
+        float ripple=1.f+.04f*std::sin(t*2.8f+phase);
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
+        glDepthMask(GL_FALSE);
+        glUniform1f(r.uAlpha,.46f);
+        r.ball(glm::mat4(1),{pos.x,.018f,pos.z},{radius*2.f,0.024f,radius*2.f},{.16f,.58f,.90f});
+        glUniform1f(r.uAlpha,.30f);
+        r.ball(glm::mat4(1),{pos.x,.026f,pos.z},{radius*1.25f*ripple,0.018f,radius*1.25f*ripple},{.48f,.86f,1.f});
+        glUniform1f(r.uAlpha,1.f);
+        glDepthMask(GL_TRUE);
+        glDisable(GL_BLEND);
+    }
+};
+struct Churu {
+    glm::vec3 pos;float spin=0.f,phase=0.f;bool collected=false;
+    bool active()const{return !collected;}
+    void update(float dt){if(active())spin+=2.4f*dt;}
+    void draw(const Render& r,float t)const{
+        if(!active())return;
+        float hover=.40f+.08f*std::sin(t*3.f+phase);
+        glm::mat4 root=cg::translate(pos+glm::vec3(0,hover,0))*cg::rotate_y(spin)*cg::rotate_z(.22f)*cg::scale({1.35f,1.35f,1.35f});
+        r.draw(r.churu,root,glm::vec3(1.f),r.churuTex);
+        // Subtle golden ground glow so the rotating Churu stands out in the corridor.
+        r.ball(glm::mat4(1),{pos.x,.04f,pos.z},{.42f,.03f,.42f},{1.f,.82f,.22f});
+    }
+};
 struct Projectile {glm::vec3 pos,velocity;float life=2.f;};
 struct Particle {glm::vec3 pos,vel,color;float life=.4f;};
 
@@ -405,6 +435,16 @@ std::vector<WallAABB> makeWalls(){
        w.push_back({x-.4f,x+.4f,z-.4f,z+.4f});
     for(float x:{-4.5f,4.5f})w.push_back({x-.85f,x+.85f,-2.3f,-1.9f});
     return w;
+}
+float walkableMapArea(const std::vector<WallAABB>& walls){
+    if(walls.size()<4)return 0.f;
+    float w=walls[1].minX-walls[0].maxX;
+    float l=walls[3].minZ-walls[2].maxZ;
+    float area=std::max(0.f,w*l);
+    for(size_t i=4;i<walls.size();i++){
+        area-=std::max(0.f,(walls[i].maxX-walls[i].minX)*(walls[i].maxZ-walls[i].minZ));
+    }
+    return std::max(0.f,area);
 }
 void drawEnvironment(const Render& r){
     glm::mat4 I(1);
@@ -459,12 +499,16 @@ void drawEnvironment(const Render& r){
 }
 
 struct Game {
-  Cat cat;std::vector<Chad> chads;std::vector<Beta> betas;
+  static constexpr int MAX_LIFE=9;
+  static constexpr float MAX_HYDRATION=100.f;
+  static constexpr float DEHYDRATION_DAMAGE_INTERVAL=8.f;
+  static constexpr float MAX_PUDDLE_AREA_FRAC=0.015f;
+  Cat cat;std::vector<Chad> chads;std::vector<Beta> betas;std::vector<Churu> churus;std::vector<Puddle> puddles;
   Drone drone;std::vector<Projectile> shots;std::vector<Particle> particles;
   std::vector<WallAABB> walls=makeWalls();
-  int life=9,saved=0,rescueGoal=2,round=1;
-  float time=0,hydration=100.f,contactInvuln=0,attackCooldown=0,sonicCooldown=0,attackVisual=0,damageVisual=0;
-  bool won=false,lost=false,fedorDetectado=false;unsigned int particleSeed=713;
+  int life=MAX_LIFE,saved=0,rescueGoal=2,round=1;
+  float time=0,hydration=MAX_HYDRATION,dehydrationTimer=0,waterFxTimer=0,contactInvuln=0,attackCooldown=0,sonicCooldown=0,attackVisual=0,damageVisual=0,churuVisual=0;
+  bool won=false,lost=false,fedorDetectado=false,drinkingWater=false;unsigned int particleSeed=713;
   std::mt19937 rng;unsigned int seed=0;
   explicit Game(unsigned int s=std::random_device{}()){seed=s;rng.seed(s);reset(false);}
   float rand01(){return std::uniform_real_distribution<float>(0.f,1.f)(rng);}
@@ -482,16 +526,18 @@ struct Game {
     return p;
   }
   // carryCat=true (after a victory) keeps the cat's lives; otherwise the run starts from scratch.
-  // Every start re-rolls Betinhas, Chads (position and patrol) and the drone phase. Teodora always starts at the same spot.
+  // Every start re-rolls Betinhas, Chads (position and patrol), Churus and the drone phase. Teodora always starts at the same spot.
   void reset(bool carryCat){
-    int keptLife=life;float keptHydration=hydration;
+    int keptLife=std::min(MAX_LIFE,life);float keptHydration=clamp(hydration,0.f,MAX_HYDRATION);
     // Previous layout: every reset must move each Betinha/Chad and the drone noticeably.
-    std::vector<glm::vec3> prevBetas,prevChads;float prevDrone=drone.clock;bool hadLayout=!betas.empty();
+    std::vector<glm::vec3> prevBetas,prevChads,prevChurus,prevPuddles;float prevDrone=drone.clock;bool hadLayout=!betas.empty();
     for(auto& b:betas)prevBetas.push_back(b.pos);
     for(auto& c:chads)prevChads.push_back(c.pos);
-    cat=Cat{};saved=0;rescueGoal=2;contactInvuln=0;time=0;attackCooldown=0;sonicCooldown=0;
-    attackVisual=0;damageVisual=0;won=lost=fedorDetectado=false;drone=Drone{};shots.clear();particles.clear();
-    if(carryCat){life=keptLife;hydration=keptHydration;round++;}else{life=9;hydration=100.f;round=1;}
+    for(auto& cu:churus)prevChurus.push_back(cu.pos);
+    for(auto& pu:puddles)prevPuddles.push_back(pu.pos);
+    cat=Cat{};saved=0;rescueGoal=2;contactInvuln=0;dehydrationTimer=0;waterFxTimer=0;time=0;attackCooldown=0;sonicCooldown=0;
+    attackVisual=0;damageVisual=0;churuVisual=0;won=lost=fedorDetectado=drinkingWater=false;drone=Drone{};shots.clear();particles.clear();
+    if(carryCat){life=std::max(1,std::min(MAX_LIFE,keptLife));hydration=keptHydration;round++;}else{life=MAX_LIFE;hydration=MAX_HYDRATION;round=1;}
     particleSeed=static_cast<unsigned int>(rng());
     do drone.clock=rand01();
     while(hadLayout&&std::abs(drone.clock-std::fmod(prevDrone,1.f))<.15f);
@@ -502,6 +548,31 @@ struct Game {
       glm::vec3 p=randomSpawn(.5f,7.f,avoid,4.f);used.push_back(p);betas.push_back({p,3,false,0});
       // Varied survivors: each Betinha gets a different model and a random heading.
       betas.back().model=i%Render::BETINHA_MODELS;betas.back().facing=2.f*PI*rand01();
+    }
+    churus.clear();std::vector<glm::vec3> churuPos;
+    const int churuCount=activeBetas();
+    for(int i=0;i<churuCount;i++){
+      std::vector<glm::vec3> avoid=used;avoid.insert(avoid.end(),churuPos.begin(),churuPos.end());
+      if(i<(int)prevChurus.size())avoid.push_back(prevChurus[i]);
+      glm::vec3 p=randomSpawn(.45f,3.5f,avoid,2.5f);churuPos.push_back(p);
+      churus.push_back({p,2.f*PI*rand01(),2.f*PI*rand01(),false});
+    }
+    // Water puddles: variable size bounded by a max total area of 1.5% of the walkable map.
+    puddles.clear();std::vector<glm::vec3> puddlePos;
+    const float maxPuddleArea=MAX_PUDDLE_AREA_FRAC*walkableMapArea(walls);
+    constexpr float rMin=0.65f,rMax=1.55f;
+    float usedPuddleArea=0.f;
+    for(int i=0;i<3;i++){
+      float remaining=maxPuddleArea-usedPuddleArea;
+      if(remaining<PI*rMin*rMin)break;
+      float rCap=std::min(rMax,std::sqrt(remaining/PI));
+      float rad=rMin+(rCap-rMin)*rand01();
+      std::vector<glm::vec3> avoid=puddlePos;
+      if(i<(int)prevPuddles.size())avoid.push_back(prevPuddles[i]);
+      glm::vec3 p=randomSpawn(rad,2.5f,avoid,4.5f,-28.f,4.f);
+      puddlePos.push_back(p);
+      puddles.push_back({p,rad,2.f*PI*rand01()});
+      usedPuddleArea+=PI*rad*rad;
     }
     chads.clear();std::vector<glm::vec3> chadPos;
     const float speeds[3]={1.65f,1.7f,1.8f};
@@ -519,11 +590,30 @@ struct Game {
     // Grace period so every Betinha can be reached before the first attack.
     for(auto& ch:chads)ch.cooldown=4.0f;
   }
-  void damageCat(){
-    if(contactInvuln>0||ended())return;
-    life--;damageVisual=.55f;contactInvuln=1.2f;
+  void healCat(int amount=1){
+    life=std::min(MAX_LIFE,std::max(0,life)+amount);
+  }
+  void damageCat(bool bypassInvuln=false){
+    if((!bypassInvuln&&contactInvuln>0)||ended())return;
+    // Always clamp to MAX_LIFE before applying damage so life never exceeds 9.
+    life=std::max(0,std::min(MAX_LIFE,life)-1);
+    damageVisual=.55f;if(!bypassInvuln)contactInvuln=1.2f;
     cat.triggerDamageScale();
     burst(cat.pos+glm::vec3(0,.8f,0),{1.f,.18f,.14f});
+  }
+  void enforceChuruLimit(){
+    // Max active Churus on the map cannot exceed the number of Betinhas currently present.
+    int limit=activeBetas();
+    while(activeChurus()>limit){
+      int farthest=-1;float bestDist=-1.f;
+      for(size_t i=0;i<churus.size();i++){
+        if(!churus[i].active())continue;
+        float d=glm::distance(cat.pos,churus[i].pos);
+        if(d>bestDist){bestDist=d;farthest=(int)i;}
+      }
+      if(farthest<0)break;
+      churus[farthest].collected=true;
+    }
   }
   void burst(glm::vec3 p,glm::vec3 color){
     for(int i=0;i<15;i++){
@@ -535,13 +625,17 @@ struct Game {
     }
   }
   bool ended()const{return won||lost;}
+  int activeBetas()const{int n=0;for(auto& b:betas)if(b.alive())n++;return n;}
+  int activeChurus()const{int n=0;for(auto& cu:churus)if(cu.active())n++;return n;}
   int deadBetas()const{int n=0;for(auto& b:betas)if(b.hp<=0)n++;return n;}
   int aliveChads()const{int n=0;for(auto& c:chads)if(c.alive())n++;return n;}
   bool nearRescue()const{for(auto& b:betas)if(b.alive()&&circlesIntersectXZ(cat.pos,1.5f,b.pos,.4f))return true;return false;}
   void rescue(){
     if(ended())return;
     for(auto& b:betas)if(b.alive()&&circlesIntersectXZ(cat.pos,1.5f,b.pos,.4f)){
-      b.saved=true;saved++;cat.triggerActionScale();burst(b.pos+glm::vec3(0,1.5f,0),{.2f,1.f,.56f});break;
+      b.saved=true;saved++;cat.triggerActionScale();burst(b.pos+glm::vec3(0,1.5f,0),{.2f,1.f,.56f});
+      enforceChuruLimit();
+      break;
     }
     if(saved>=rescueGoal)won=true;
   }
@@ -567,19 +661,52 @@ struct Game {
     sonicCooldown=std::max(0.f,sonicCooldown-dt);
     attackVisual=std::max(0.f,attackVisual-dt);
     damageVisual=std::max(0.f,damageVisual-dt);
+    churuVisual=std::max(0.f,churuVisual-dt);
     contactInvuln=std::max(0.f,contactInvuln-dt);
-    if(ended()){fedorDetectado=false;drone.spotting=false;return;}
-    hydration=std::max(0.f,hydration-(sprint?2.0f:0.8f)*dt);
+    life=std::min(MAX_LIFE,life);
+    if(ended()){fedorDetectado=false;drone.spotting=false;drinkingWater=false;return;}
+    waterFxTimer=std::max(0.f,waterFxTimer-dt);
     fedorDetectado=false;
     for(const auto& ch:chads){
       if(!ch.alive())continue;
       if(circlesIntersectXZ(cat.pos,0.f,ch.pos,5.0f)){fedorDetectado=true;break;}
     }
-    if(glm::length(move)>.01f){
-       move=glm::normalize(move);float speed=sprint?6.2f:3.75f;
+    const bool isMoving=glm::length(move)>.01f;
+    // While dehydrated (hydration == 0%), sprinting is blocked due to fatigue.
+    const bool isSprinting=isMoving && sprint && hydration>0.f;
+    if(isMoving){
+       move=glm::normalize(move);float speed=isSprinting?6.2f:3.75f;
        cat.pos=slideAgainstWalls(cat.pos,move*speed*dt,.35f,walls);
        cat.updateAnimation(speed,dt);
     }else cat.updateAnimation(0,dt);
+    // Water puddles: standing/walking over a puddle refills hydration at +20%/s up to 100%.
+    drinkingWater=false;
+    for(const auto& pu:puddles){
+      if(circlesIntersectXZ(cat.pos,.35f,pu.pos,pu.radius)){drinkingWater=true;break;}
+    }
+    if(drinkingWater){
+      float prevHyd=hydration;
+      hydration=std::min(MAX_HYDRATION,hydration+20.f*dt);
+      if(hydration>prevHyd&&waterFxTimer<=0.f){
+        waterFxTimer=.28f;
+        burst(cat.pos+glm::vec3(0,.35f,0),{.30f,.80f,1.f});
+      }
+    }else{
+      // Hydration drains over time: 0.5%/s idle, 1.5%/s walking, 3.0%/s sprinting.
+      float drainRate=isSprinting?3.0f:(isMoving?1.5f:0.5f);
+      hydration=std::max(0.f,hydration-drainRate*dt);
+    }
+    // Dehydration consequence: at 0% hydration, Teodora loses 1 life every 8 seconds until she drinks.
+    if(hydration<=0.f && !drinkingWater){
+      dehydrationTimer+=dt;
+      while(dehydrationTimer>=DEHYDRATION_DAMAGE_INTERVAL && !ended()){
+        dehydrationTimer-=DEHYDRATION_DAMAGE_INTERVAL;
+        damageCat(true);
+        if(life<=0)lost=true;
+      }
+    }else{
+      dehydrationTimer=0.f;
+    }
     // Solid entity collisions: Teodora cannot walk through Chads (loses 1 life on contact) or Betinhas.
     for(const auto& ch:chads){
       if(!ch.alive())continue;
@@ -595,6 +722,18 @@ struct Game {
       bool hit=false;
       glm::vec3 pushed=resolveCircleCircleXZ(cat.pos,.35f,b.pos,.42f,&hit);
       if(hit && !collidesWithMap(pushed,.35f,walls))cat.pos=pushed;
+    }
+    // Churus: continuous rotation (dt) and collection on contact (+1 life, capped at MAX_LIFE=9).
+    for(auto& cu:churus){
+      if(!cu.active())continue;
+      cu.update(dt);
+      if(circlesIntersectXZ(cat.pos,.35f,cu.pos,.45f)){
+        cu.collected=true;
+        healCat(1);
+        churuVisual=1.4f;
+        cat.triggerActionScale();
+        burst(cu.pos+glm::vec3(0,.5f,0),{1.f,.86f,.24f});
+      }
     }
     cat.yaw=yaw;
     drone.update(dt);
@@ -640,6 +779,7 @@ struct Game {
         if(targetingBeta && targetBeta>=0 && betas[targetBeta].alive()){
           betas[targetBeta].hp--;betas[targetBeta].alert=1.f;
           burst(betas[targetBeta].pos+glm::vec3(0,1.f,0),{1.f,.16f,.12f});
+          if(!betas[targetBeta].alive())enforceChuruLimit();
         } else if(circlesIntersectXZ(ch.pos,1.15f,cat.pos,.35f)){damageCat();}
       }
       // Keep Chads from overlapping Teodora or Betinhas.
@@ -675,8 +815,10 @@ struct Game {
   }
   void draw(const Render& r)const{
     drawEnvironment(r);
+    for(auto& pu:puddles)pu.draw(r,time);
     drone.draw(r,time);
     for(auto& b:betas)b.draw(r,time);
+    for(auto& cu:churus)cu.draw(r,time);
     for(auto& ch:chads)ch.draw(r,time);
     for(auto& s:shots)r.ball(glm::mat4(1),s.pos,{.20f,.20f,.20f},{.47f,.76f,1.f});
     for(auto& p:particles)r.ball(glm::mat4(1),p.pos,{.07f,.07f,.07f},p.color);
@@ -797,11 +939,14 @@ void drawHUD(Overlay& o,const Input& state){
  for(int x:{8,124,250,380,510,627}){
    o.rect(x,302,4,4,.58f,.57f,.51f);o.rect(x+1,303,2,2,.14f,.14f,.15f);
  }
- o.text(12,306,"VIDAS",1,.73f,.71f,.64f);
- o.text(16,320,std::to_string(std::max(0,g.life)),4,1.f,.39f,.28f);
+ int shownLife=std::max(0,std::min(Game::MAX_LIFE,g.life));
+ o.text(10,306,"VIDAS",1,.73f,.71f,.64f);
+ o.text(10,320,std::to_string(shownLife),3,1.f,.39f,.28f);
+ o.text(30,331,"/9",1,.80f,.72f,.62f);
  // Barra de hidratacao da Teodora (funcionalidade extra obrigatoria do SPEC).
- float hydFrac=clamp(g.hydration/100.f,0.f,1.f);
- o.text(54,306,"AGUA "+std::to_string((int)std::round(g.hydration))+"%",1,.56f,.85f,.98f);
+ float hydClamped=clamp(g.hydration,0.f,Game::MAX_HYDRATION);
+ float hydFrac=hydClamped/Game::MAX_HYDRATION;
+ o.text(54,306,"AGUA "+std::to_string((int)std::round(hydClamped))+"%",1,.56f,.85f,.98f);
  o.rect(54,320,66,18,.10f,.11f,.13f);
  o.rect(56,322,62,14,.16f,.18f,.22f);
  float hr=hydFrac<.25f?.95f:(hydFrac<.50f?.95f:.20f);
@@ -824,6 +969,17 @@ void drawHUD(Overlay& o,const Input& state){
  if(g.drone.spotting&&!g.ended()){
    o.rect(192,68,256,22,.48f,.06f,.06f,.90f);
    o.text(204,73,"DRONE AVISTOU VOCE!",2,1.f,.85f,.32f);
+ }
+ if(g.hydration<=0.f&&!g.ended()){
+   o.rect(164,148,312,22,.42f,.08f,.06f,.90f);
+   o.text(176,153,"DESIDRATADA! BEBA AGUA!",2,1.f,.78f,.35f);
+ }else if(g.drinkingWater&&g.hydration<Game::MAX_HYDRATION&&!g.ended()){
+   o.rect(206,148,228,22,.06f,.22f,.36f,.88f);
+   o.text(220,153,"BEBENDO AGUA...",2,.55f,.92f,1.f);
+ }
+ if(g.churuVisual>0&&!g.ended()){
+   o.rect(206,122,228,22,.16f,.22f,.06f,.88f);
+   o.text(220,127,"CHURU! +1 VIDA",2,1.f,.90f,.32f);
  }
  if(g.fedorDetectado&&!g.ended()){
    o.rect(182,94,276,24,.07f,.24f,.09f,.88f);
@@ -932,6 +1088,7 @@ int main(int argc,char**argv){
    }
    // Solid Teodora x Chad collision + contact damage + scale animation.
    Game colTest(3);
+   colTest.puddles.clear();
    colTest.cat.pos={0,0,0}; colTest.chads[0].pos={0,0,.3f};
    int beforeLife=colTest.life;
    colTest.update(0.016f,{0,0,0},false,0);
@@ -969,7 +1126,87 @@ int main(int argc,char**argv){
        if(std::abs(minY)>.01f)return 78;
      }
    }
-   std::cout<<"OK: colisoes (paredes/entidades/drone/camera), resgates, vitoria, Bezier+tangente, escala, hidratacao, fedor (5m), miado sonico, spawns aleatorios, estado entre rodadas e leitura de OBJ (vn/vt).\n";
+   // Life cap (max 9) and Churus: spawns outside walls, continuous spin, +1 life capped at 9, count <= active Betinhas.
+   {
+     for(unsigned int s=1;s<=200;s++){
+       Game g(s);
+       if(g.life!=Game::MAX_LIFE)return 79;
+       if(g.activeChurus()!=g.activeBetas())return 80;
+       for(auto& cu:g.churus)if(collidesWithMap(cu.pos,.45f,g.walls))return 81;
+     }
+     Game ct(11);
+     float spin0=ct.churus[0].spin;
+     ct.update(0.1f,{0,0,0},false,0);
+     if(ct.churus[0].spin<=spin0)return 82;
+     // Collecting Churu at 9 lives stays capped at 9.
+     ct.cat.pos=ct.churus[0].pos;
+     ct.update(0.016f,{0,0,0},false,0);
+     if(ct.life!=9||ct.churus[0].active())return 83;
+     // Life > 9: damage is computed from 9 (-> 8), and healing caps at 9.
+     ct.life=14;ct.contactInvuln=0.f;ct.damageCat();
+     if(ct.life!=8)return 84;
+     // Collecting Churu at 8 lives restores to 9.
+     ct.cat.pos=ct.churus[1].pos;
+     ct.update(0.016f,{0,0,0},false,0);
+     if(ct.life!=9||ct.churus[1].active())return 85;
+     // Active Churus on map never exceed active Betinhas (after rescue or death).
+     Game lim(22);
+     lim.cat.pos=lim.betas[0].pos;lim.rescue();
+     if(lim.activeChurus()>lim.activeBetas())return 86;
+     lim.betas[1].hp=0;lim.enforceChuruLimit();
+     if(lim.activeChurus()>lim.activeBetas())return 87;
+   }
+   // Hydration & water puddles: drain rates (0.5/1.5/3.0 %/s), puddle refill (+20%/s capped at 100%),
+   // dehydration sprint lock and -1 life every 8s until drinking.
+   {
+     float minRad=1e9f,maxRad=0.f;
+     for(unsigned int s=1;s<=200;s++){
+       Game g(s);
+       float maxArea=Game::MAX_PUDDLE_AREA_FRAC*walkableMapArea(g.walls);
+       if(g.puddles.empty()||g.puddles.size()>3)return 88;
+       float totalArea=0.f;
+       for(auto& pu:g.puddles){
+         if(pu.radius<0.64f||pu.radius>1.56f)return 88;
+         if(collidesWithMap(pu.pos,pu.radius,g.walls))return 89;
+         totalArea+=PI*pu.radius*pu.radius;
+         minRad=std::min(minRad,pu.radius);maxRad=std::max(maxRad,pu.radius);
+       }
+       if(totalArea>maxArea+1e-3f)return 89;
+     }
+     if(maxRad-minRad<0.4f)return 89;
+     Game h(33);h.puddles.clear();h.chads.clear();h.churus.clear();h.drone.pos={0,5,-28};
+     h.cat.pos={0,0,0};
+     // Walk drains 1.5%/s; sprint drains 3.0%/s.
+     h.update(1.0f,{0,0,-1},false,0);
+     if(std::abs(h.hydration-98.5f)>.02f)return 90;
+     h.update(1.0f,{0,0,-1},true,0);
+     if(std::abs(h.hydration-95.5f)>.02f)return 91;
+     // Puddle refills +20%/s capped at 100%.
+     h.hydration=70.f;
+     h.puddles.push_back({h.cat.pos,1.15f,0.f});
+     h.update(1.0f,{0,0,0},false,0);
+     if(std::abs(h.hydration-90.f)>.02f||!h.drinkingWater)return 92;
+     h.update(1.0f,{0,0,0},false,0);
+     if(std::abs(h.hydration-100.f)>.02f)return 93;
+     // At 0% hydration: sprint is locked (speed stays 3.75 instead of 6.2) and -1 life every 8s.
+     h.puddles.clear();h.cat.pos={0,0,0};h.hydration=0.f;h.life=9;h.dehydrationTimer=0.f;
+     glm::vec3 p0=h.cat.pos;
+     h.update(0.1f,{0,0,-1},true,0);
+     float moved=glm::distance(p0,h.cat.pos);
+     if(moved>0.42f)return 94; // 0.375m expected; sprint would be 0.62m
+     for(int i=0;i<78;i++)h.update(0.1f,{0,0,0},false,0); // 7.9s total: not yet
+     if(h.life!=9)return 95;
+     h.update(0.15f,{0,0,0},false,0); // crosses 8.0s -> -1 life
+     if(h.life!=8)return 95;
+     // Drinking water resets dehydration timer and restores sprint ability.
+     h.puddles.push_back({h.cat.pos,1.15f,0.f});
+     h.update(0.5f,{0,0,0},false,0);
+     if(h.hydration<=0.f||h.dehydrationTimer!=0.f)return 96;
+     h.puddles.clear();p0=h.cat.pos;
+     h.update(0.1f,{0,0,-1},true,0);
+     if(glm::distance(p0,h.cat.pos)<0.55f)return 97; // sprint restored (0.62m)
+   }
+   std::cout<<"OK: colisoes (paredes/entidades/drone/camera), resgates, vitoria, Bezier+tangente, escala, hidratacao+pocas+desidratacao, vidas (max 9), churus, fedor (5m), miado sonico, spawns aleatorios, estado entre rodadas e leitura de OBJ (vn/vt).\n";
    return 0;
  }
  if(!glfwInit()){std::cerr<<"GLFW sem suporte a video/driver.\n";return 1;}

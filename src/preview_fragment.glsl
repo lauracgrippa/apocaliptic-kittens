@@ -62,5 +62,5 @@ void main() {
     float fog=clamp((d-10.0)/40.0,0.0,.83);
     result=mix(result,vec3(.080,.098,.123),fog);
     result=floor(result*26.0)/26.0;
-    FragColor=vec4(pow(max(result,vec3(0.0)),vec3(1.0/2.2)),1.0);
+    FragColor=vec4(pow(max(result,vec3(0.0)),vec3(1.0/2.2)),uAlpha);
 }
