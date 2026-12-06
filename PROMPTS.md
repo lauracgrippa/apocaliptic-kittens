@@ -1,12 +1,178 @@
-# Registro de prompts de IA - prototipo V2
+# Registro de prompts de IA — Apocaliptic Kittens
 
-**Codigo V2 gerado com assistencia de IA.** Ao incorporar estas alteracoes num
+**Codigo gerado com assistencia de IA.** Ao incorporar estas alteracoes num
 repositorio Git da disciplina, o commit correspondente deve iniciar por `IA: `,
 conforme as regras do professor. Nao fazer um unico commit para simular um
 historico de desenvolvimento incremental; o processo e as contribuicoes da dupla
 precisam ser documentados fielmente.
 
-## Solicitações do usuario que definiram este prototipo
+As secoes seguem a ordem cronologica: a conversa de concepcao (que gerou os ZIPs
+do V1 e da V2), a integracao do V1 no repositorio e as entregas seguintes.
+
+## Conversa de concepção, V1 e V2 (chat de IA externo, Henrique Knorst)
+
+Registro exportado da conversa de chat em que o jogo foi concebido e em que foram
+gerados o ZIP do protótipo V1 (`legacy/apocaliptic_kittens_prototipo_opengl.zip`)
+e os ZIPs da V2 e da V2.1. Commits relacionados: `3fcfc34` (V1) e `6b04cae` (V2.1).
+
+> **Finalidade:** registrar as solicitações feitas pelo usuário nesta conversa durante a concepção e a evolução do projeto *Apocaliptic Kittens*.
+>
+> **Escopo e transparência:** os textos entre aspas/blocos abaixo reproduzem os pedidos do usuário disponíveis no histórico desta conversa. Este documento **não** é uma transcrição dos prompts internos usados por ferramentas nem comprova, sozinho, quais trechos de código foram gerados por IA. Para cumprir as regras da disciplina, a dupla deve relacionar os prompts relevantes aos respectivos commits de código e acrescentar eventuais prompts enviados fora desta conversa.
+
+### 1. Concepção e escopo do jogo
+
+#### Prompt 01 — Ideia original
+
+> Apocaliptic Kittens é um jogo de ação e sobrevivência 3D ambientado nas ruínas do Campus do Vale da UFRGS após um apocalipse provocado por Inteligências Artificiais. O jogador controla Teodora, uma gata laranja cuja missão é proteger as "Betinhas" (humanas sobreviventes) e aniquilar os "Chads" (homens de caráter duvidoso que odeiam gatos). O jogo estabelece que as ideias absurdas propagadas pelos Chads nas primeiras décadas dos anos 2000 foram o verdadeiro estopim para a revolta das máquinas.
+>
+> a ideia é ser um jogo estilo doom, no mapa que lembra o campus do vale ufrgs, a teodora é uma gata laranja, uma camera veria apenas as orelhinhas e parte da cabeça, a outra camera estamos definindo.
+>
+> graficos seria estilo doom/ps2, pra ser meio zoeira. tu pode me ajudar nisso?
+
+#### Prompt 02 — Definição das câmeras e primeira arena
+
+> Vamos seguir com Apocaliptic Kittens. Segunda câmera: terceira pessoa orbital mostrando Teodora inteira. Primeira arena: Instituto de Informática e arredores. Me ajuda a detalhar o protótipo de gameplay, a arquitetura OpenGL e o primeiro mapa, respeitando o SPEC.md e o enunciado.
+
+#### Prompt 03 — Primeiro envio de repositório (posteriormente corrigido)
+
+> esse o repo do professor
+
+**Contexto:** o arquivo inicialmente enviado foi `Computacao-Grafica.zip`; o usuário informou em seguida que era o ZIP errado.
+
+#### Prompt 04 — Correção do repositório de referência
+
+> maqndei o zip errado, era esse
+
+**Contexto:** arquivo correto enviado: `computer-graphics-project.zip`.
+
+### 2. Especificação das mecânicas e requisitos gráficos
+
+#### Prompt 05 — Bézier no drone, não no Chad
+
+> chat, no specs tem este texto, vamos alterar pro chad nao usar isso, pode usar outra movimentação, e o drone usar bezier
+>
+> **Movimentação com curva Bézier cúbica:** O inimigo especial ("Heterotop da Computação") não andará em linha reta. A trajetória de sua patrulha pelo mapa será definida matematicamente por uma curva de Bézier cúbica suave no espaço.
+
+#### Prompt 06 — Instanciamento de objetos
+
+> quais seriam as instancias de objeto?
+
+#### Prompt 07 — Fórmula para geração de personagens por fase
+
+> qual a tua sugestao de calculo de spawns de chad, beta, drone por fase? lembrando que a missao da teo é salavr um numero de betinhas antes dos chads matarem elas
+
+#### Prompt 08 — Texto para Google Docs
+
+> manda um texto pra colar no google docs?
+
+**Contexto:** pedido de organização do sistema de spawns, progressão de fases e lógica de resgate descritos no prompt anterior.
+
+#### Prompt 09 — Somente o parágrafo dos cálculos
+
+> só o paragrafo do calculo
+
+#### Prompt 10 — Legenda das fórmulas
+
+> manda a legenda desse calculos
+
+#### Prompt 11 — Transformações aplicadas às instâncias
+
+> chat, sobre os objetos, pq alguns só mudam de rotação e outros mudam de de rotação, escala, etc?
+
+#### Prompt 12 — Revisão do requisito de delta time
+
+> isso ta ok?
+>
+> **Animações baseadas no tempo:**
+>
+> Todas as taxas de translação e rotação da Teodora e das câmeras serão multiplicadas pelo fator *delta time*, garantindo que a movimentação do jogo ocorra sempre na mesma velocidade, independentemente dos quadros por segundo (FPS) do computador.
+
+#### Prompt 13 — Solicitação de texto revisado sobre delta time
+
+> manda o texto
+
+**Contexto:** reformulação do requisito de animações baseadas no tempo, incluindo outros objetos móveis.
+
+### 3. Inspeção e explicação da primeira versão
+
+#### Prompt 14 — Explicar o protótipo inicial
+
+> Chat, pode explicar o que foi feito nessa primeira versão?
+
+#### Prompt 15 — Origem dos modelos 3D
+
+> Esses modelos tu baixou ou criou?
+
+#### Prompt 16 — Localizar o código de criação dos modelos
+
+> Pode colocar aqui o trecho onde são criados?
+
+### 4. Solicitações diretamente ligadas às versões em código
+
+#### Prompt 17 — Redirecionar a identidade visual para DOOM
+
+> Chat. O jogo precisa parecer doom 😅
+
+**Contexto de implementação:** a resposta de planejamento estabeleceu FPS como câmera principal, orelhinhas e topo da cabeça na parte inferior, patas durante ataques, HUD retrô, cenário mais fechado e câmera orbital secundária.
+
+#### Prompt 18 — Gerar a versão DOOM (V2)
+
+> Vamos gerar essas versão então
+
+**Contexto de implementação:** o pedido retoma o plano imediatamente anterior, referente à transformação do protótipo inicial em um jogo com apresentação e jogabilidade inspiradas em DOOM.
+
+**Artefato associado na conversa:** `Apocaliptic_Kittens_V2_Doom_Prototype.zip`.
+
+#### Prompt 19 — Corrigir a composição da câmera FPS
+
+> Melhorou mto, mas não queremos ver a gata no centro, vamos ver apenas a visão da cabeça e orelhas, acima do avatar do hud… doom não aparece o personagem no centro da tela
+
+**Contexto de implementação:** preservar o corpo completo da Teodora apenas na câmera em terceira pessoa; na FPS mostrar somente as orelhas e uma faixa discreta da cabeça acima do avatar no HUD, com patas durante ataques.
+
+#### Prompt 20 — Aplicar a correção visual (V2.1)
+
+> Pode fazer isso
+
+**Contexto de implementação:** solicitação para executar a correção discutida no prompt 19, mantendo a câmera orbital com Teodora inteira.
+
+**Artefatos associados na conversa:** `Apocaliptic_Kittens_V2_1_Doom_Prototype.zip` e `Apocaliptic_Kittens_V2_para_V2_1.patch`.
+
+---
+
+### Nota para o histórico do Git
+
+Os prompts **18 e 20** estão diretamente associados, no histórico desta conversa, a pedidos de geração/alteração de versões de código. Os prompts **17 e 19** são indispensáveis para compreender o que esses pedidos curtos significavam. Os demais registram decisões e discussões de concepção, mecânicas e requisitos.
+
+Conforme o enunciado da disciplina, commits com código gerado por IA devem começar com `IA:`, e os prompts utilizados devem acompanhar o histórico (por exemplo, neste arquivo, com referências aos commits correspondentes). O registro acima cobre apenas os pedidos acessíveis nesta conversa; deve ser complementado com qualquer solicitação adicional feita em outras ferramentas ou sessões.
+
+> **Importante:** o enunciado restringe o uso de IA para redigir o `SPEC.md` e o `README.md` final. Este `PROMPTS.md` é um registro de interação com IA, não uma substituição desses documentos.
+
+---
+
+## Integração do V1 no repositório (2026-11-09) — commit `3fcfc34`
+
+Ferramenta de IA utilizada: Claude Code, na pasta local do repositório.
+
+O commit `3fcfc34` ("primeira versáo do jogo, somente preview") foi feito sem o
+prefixo `IA:`, mas contém código gerado e alterado por IA: o protótipo do ZIP
+gerado na conversa acima e as alterações desta sessão. O histórico não foi
+reescrito; este registro documenta a origem.
+
+Prompts do usuário (Henrique Knorst):
+- `claude, pode integrar no codigo o zip que está no legacy?`
+- `ja tem instalador sim..` (sobre o compilador C++ instalado via MSYS2)
+- `cria um .bat que compila o codigo`
+- duas capturas de tela do erro de DLLs do MinGW ausentes ao abrir o executável
+- `ta com zero debounce no giro, entra um loop de virar o lado parecendo um flicker`
+
+Partes criadas/alteradas por IA:
+- `src/preview.cpp`, `src/preview_vertex.glsl`, `src/preview_fragment.glsl`, `data/cube.obj`: protótipo do ZIP integrado como o executável `apocaliptic_preview`, com caminhos `../../data/...` e `../../src/...` como no `main`;
+- `src/preview.cpp`: correção do giro da gata na câmera fixa (A/D e S usavam a direção da câmera presa à gata, que girava de novo a cada quadro e causava o flicker);
+- `CMakeLists.txt`: alvo `apocaliptic_preview` e runtime do MinGW linkado estaticamente (o `.exe` não depende mais de `libgcc_s_seh-1.dll` e `libstdc++-6.dll`);
+- `compilar.bat`: script de compilação para Windows (Debug, `release` e `run`);
+- `README.md` e `images/preview.png`: seção do protótipo e captura.
+
+## Protótipo V2 — solicitações que o definiram (prompts 17 e 18 da conversa de concepção)
 
 - "Chat. O jogo precisa parecer doom 😅"
 - "Vamos gerar essas versão então"
@@ -164,6 +330,8 @@ Prompts do usuário (Henrique Knorst):
 - `checa os dois PR que a laura abriu e traz pra ca o que o que faz sentido`
 - `pode dar push, corrige as PR e fecha elas`
 - `atualiza o remote e abre a PR da knorst pra main, anota no arquivo de prompts tb`
+- `esse é o commit sem prompt: "Resta apenas confirmar com o Henrique se 3fcfc34 (V1) usou IA e adicionar o prompt dele em PROMPTS.md." pergunta dela, sabe?`
+- `aqui, pode colocar eles no arquivo e atualiza o pr` (com o registro exportado da conversa de concepção)
 
 Feito por IA:
 - revisão das PRs #6 (comentários `FONTE` e licenças) e #7 (colisões centralizadas, colisões sólidas, escala, visão do drone, hidratação, paredes e câmera) contra o `SPEC.md`; as duas foram aceitas;
@@ -172,4 +340,5 @@ Feito por IA:
 - `--self-test`: testes das duas PRs mantidos (os da PR #7 renumerados para os códigos 58–64) e novo teste da hidratação entre fases (65–66);
 - este registro: as entradas das PRs #6 e #7, misturadas na resolução de conflito, foram separadas de novo;
 - PRs #6 e #7 comentadas e fechadas, remoto atualizado para `lauracgrippa/apocaliptic-kittens` e PR da `knorst` para a `main` aberta;
-- validado no Windows (MinGW64): build limpo, `--self-test` OK e captura renderizada.
+- validado no Windows (MinGW64): build limpo, `--self-test` OK e captura renderizada;
+- origem do V1 (`3fcfc34`) confirmada pelo histórico da sessão do Claude Code de 2026-11-09; incluídos neste arquivo o registro da conversa de concepção e a entrada da integração do V1.
