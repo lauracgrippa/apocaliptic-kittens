@@ -373,6 +373,75 @@ Partes criadas/alteradas por IA:
 - `src/preview.cpp`: Teodora, Betinhas (modelo diferente por Betinha e direção sorteada) e Drone desenhados com as malhas e texturas novas; texturas-atlas carregadas sem mipmap; `Render::draw` sempre aplica uma textura 2D (a própria, o atlas ou `detalhe.png` projetada por metro, sem esticar); opções `--orbit` e `--perto` para capturas de tela; testes 75–78 no `--self-test`;
 - `src/preview_fragment.glsl`: o mosqueado procedural calculado no shader foi trocado pela amostragem da textura em todos os objetos.
 
+## Registro completo dos prompts da sessão de revisão, auditoria P0 e ajustes de SPEC/Git (2026-12-05 a 2026-12-06)
+
+Ferramenta de IA utilizada: Antigravity (Gemini 4 Neon).
+
+Prompts do usuário (lauracgrippa):
+- `Leia abaixo o enunciado do trabalho que estamos implementando em apocaliptic-kittens e leia pending-items. Agora, faça uma análise como um professor de computação gráfica faria: o que eu devo priorizar na implementação desse trabalho? Revisite a lista de pending-items, adicione outras pendencias e reordene a lista para que eu saiba o que fazer a partir de agora.. <enunciado completo do trabalho final de INF01047>`
+- `começar por P0, item 1.`
+- `todos foram feitos com IA.`
+- `onde vejo sessoes passadas?`
+- `sim`
+- `<envio dos prompts completos dos commits ee907df e 77d65b4 + 2 imagens de referência do Chad>`
+- `1. Opção A / 2. sim / 3. sim`
+- `Faça os seguintes comandos: git add PROMPTS.md && git commit --amend -m "IA: adjust the macOS build and remodel the character Chad in low-poly" && git push --force-with-lease origin main`
+- `1. Crie um commit separado IA: add FONTE attribution comments and asset licenses (já registrando o prompt em PROMPTS.md) numa branch separada a partir da main / 2. sim`
+- `o que eu devo preencher manualmente no P0?`
+- `Preencha você os 3 itens de Descrição: * image1.jpg: doom aesthetic: Raw pixel/sprite grit and abstract level geometry plus High-Contrast Color Palettes * image2.jpg: dashboard with Doomguy's reactive face and chunky red block numerals describing ammo, health, and armor * image3.jpg: First-Person Perspective (FPP), where you look directly through the character's eyes in the center of the screen`
+- `ja botei as imagens. confira se voce tem acesso. abra branch e pr para isso também.`
+- `salve todos os prompts dessa sessão em PROMPTS.md`
+
+Ações realizadas com auxílio de IA nesta sessão:
+- Reorganização e priorização de `knowledge-storage/pending-items.md` (P0 a P4) frente à planilha de avaliação de INF01047;
+- Auditoria do histórico Git, regularização dos prefixos `IA:` e registro de prompts em `PROMPTS.md` (`main`, `feat/random-start`, `chore/fonte-attributions`, `feat/p1-collisions-and-mechanics`);
+- Adição de comentários `FONTE` e licenças em `data/FONTES.txt` (branch `chore/fonte-attributions`);
+- Inserção literal das 3 descrições fornecidas pelo usuário e ajuste dos links `.png` em `SPEC.md` na branch `docs/spec-images` (commit `b80acfe`).
+
+## P2, itens 14 (vidas) e 15 (Churus): teto de 9 vidas e coletáveis Churu (2026-12-06)
+
+Ferramenta de IA utilizada: Antigravity (Gemini 4 Neon).
+
+Prompt do usuário (lauracgrippa):
+- `Implementar 14 do P2. Comece pela vida: - contador de vidas (máximo 9): sofre dano de chad e drones. se o contador tiver valor maior que 9, ele permanece 9, e os danos devem ser calculados a partir do valor 9 tambem (life = sdt::min(9, life+1). por exemplo, se a gata encostar em um churu e tiver 9 vidas, ela continua tendo 9 vidas. - churu: coletado pela gata teodora, que ganha uma vida a mais. por exemplo, se teodora encostar em um churu e tiver 8 vidas, ela passa a ter 9 vidas. o numero máximo de churus no mapa é o número de betinhas presentes no mapa no momento do jogo. no HUD, a vida da gata teodora deve aparecer assim: - valor inicial: 9 - valor máximo: 9 - maneira de ser recuperada: churu (incremento de 1 na vida, life++) - maneira de sofrer dano: ataque do chad (decremento de 1 na vida, life--) e desidratação (a hidratação/desidratação vai ser implementada no próximo prompt.`
+
+Partes alteradas por IA em `src/preview.cpp`:
+- `Game::MAX_LIFE = 9`, `healCat(int)` (`life = std::min(9, std::max(0, life) + amount)`), `damageCat()` (sempre calcula dano a partir de `std::min(9, life) - 1`, garantindo teto estrito em 9), e preservação clamped em `reset(bool carryCat)`;
+- `struct Churu`: renderização da malha texturizada `data/churu.obj`/`data/churu.png` (CC0, já registrada em `data/FONTES.txt`) com rotação contínua em Y baseada em $\Delta t$ e flutuação suave;
+- Spawn aleatório de Churus fora das paredes igual ao número de Betinhas vivas no mapa, invariante `enforceChuruLimit()` após resgate ou morte de Betinha para que `activeChurus() <= activeBetas()` em qualquer instante, e coleta por contato via `circlesIntersectXZ` (`src/collisions.cpp`);
+- HUD atualizado mostrando `VIDAS` no formato `X/9` e aviso `CHURU! +1 VIDA` na coleta;
+- `--self-test`: novos testes 79–87 validando vida inicial 9, spawn fora de paredes em 200 seeds, rotação por `dt`, teto em 9 na coleta e no dano a partir de valores > 9, cura de 8 → 9 e teto dinâmico de Churus conforme Betinhas presentes no mapa.
+
+## P2, itens 14 (hidratação) e 16 (poças d'água): poças, dreno e consequência de desidratação (2026-12-06)
+
+Ferramenta de IA utilizada: Antigravity (Gemini 4 Neon).
+
+Prompt do usuário (lauracgrippa):
+- `Continue na hidratação: * valor tipo float, vai de 0 a 100% * também está presente no rodápe (HUD), ao lado de "vidas", mantendo o estilo do HUD atual no HUD, a hidrataçao da gata teodora deve aparecer assim: * valor inicial: 100% * valor maximo: 100% * valor deve ser arredondado para parecer um inteiro no HUD. por exemplo, se a hidrataçao estiver em 34,2%, no HUD ela aparece com 34% * maneira de ser recuperada: poça d'agua no chão do cenario. ao passar sobre uma poça, a gata teodora bebe e recupera a hidrataçao (enche gradualmente, 20% por segundo, enquanto estiver sobre a poça, até chegar em 100%) * maneira de sofrer dano: a hidrataçao cai com o tempo. se a gata estiver andando, cai 1,5% por segundo. se a gata estiver correndo, cai 3,0%. * consequencia da hidratacao == 0%: enquanto hydration == 0%, a Teodora perde a habilidade de correr (Shift fica bloqueado por cansaço) e sofre -1 vida a cada 8 segundos até beber água (essa ideia foi dada pelo gemini, e ele disse que "assim a hidratação tem peso real no gameplay sem exigir mecânicas complexas")`
+
+Partes alteradas por IA em `src/preview.cpp`:
+- `struct Puddle`: 3 poças d'água texturizadas no chão do corredor com anel animado, sorteadas fora das paredes por zona e renovadas a cada reinício;
+- Mecânica de hidratação (`float hydration` em `[0, 100]`): dreno de `0,5%/s` parada, `1,5%/s` andando e `3,0%/s` correndo; recuperação gradual de `+20%/s` até `100%` enquanto Teodora estiver sobre uma poça (teste `circlesIntersectXZ` em `src/collisions.cpp`), com partículas azuis de água;
+- Consequência de desidratação (`hydration == 0%`): bloqueio da corrida (`Shift`) por cansaço e perda de `-1` vida a cada `8 s` (`damageCat(true)`) até beber água;
+- HUD: exibição de `AGUA` arredondada com `std::round` para inteiro (`0%`–`100%`) + barra colorida ao lado de `VIDAS`, e avisos `BEBENDO AGUA...` e `DESIDRATADA! BEBA AGUA!`;
+- `--self-test`: novos testes 88–97 validando spawns das poças em 200 seeds, taxas de dreno (1,5%/s e 3,0%/s), recarga (+20%/s limitada a 100%), bloqueio do sprint em 0%, dano de -1 vida exatamente após 8 s e desbloqueio ao beber água.
+- Ajuste visual (prompt: `As poças devem ter tamanho variável e cor um pouco mais transparente da cor azul opaca atual.`): raio das poças sorteado em `[0,75 m, 1,75 m]` respeitando paredes; suporte a `uAlpha` no fragment shader (`src/preview_fragment.glsl`) com alpha blending (`0,46` no disco principal e `0,30` no anel interno) em `Puddle::draw`.
+- Orçamento de área das poças (prompts: `As poças devem ocorrer em menor quantidade no mapa, ou seja, ocupar um valor máximo na área do mapa. Você poderia sugerir um cálculo para isso?` → `1,5%`): função `walkableMapArea(walls)` e teto `MAX_PUDDLE_AREA_FRAC = 0.015f` (`1,5%` da área caminhável, $\approx 12\text{ m}^2$), gerando poças com raio variável em `[0,65 m, 1,55 m]` respeitando $\sum \pi r_i^2 \le 0{,}015 \cdot A_{\text{mapa}}$ e validado em 200 seeds no `--self-test`.
+
+## P2, item 17 (Aura Chad): unhas afiadas expostas e modo de ataque (2026-12-06)
+
+Ferramenta de IA utilizada: Antigravity (Gemini 4 Neon).
+
+Prompts do usuário (lauracgrippa):
+- `Agora, analise se a aura chad implementada está de acordo com a descrição de SPEC.md.`
+- `patada é sempre clicavel`
+
+Partes alteradas por IA em `src/preview.cpp`:
+- `drawFirstPersonCat`: quando Teodora entra no raio de 5 m da Aura Chad (`fedorDetectado`), expõe as duas patas laterais em prontidão acima do HUD com 3 unhas/garras brancas triangulares afiadas (sem bloquear a mira), além de desenhar garras afiadas durante o golpe da patada (`attackVisual > 0`);
+- `drawHUD`: retrato central da Teodora muda para expressão de ataque (olhos ferozes, sobrancelhas cerradas e indicador `GARRAS`) e exibe a faixa `MODO ATAQUE: GARRAS EXPOSTAS` abaixo de `FEDOR CHAD DETECTADO`;
+- `--self-test`: adicionado teste garantindo que a patada (`pawAttack`) permanece sempre clicável mesmo fora da aura (`!fedorDetectado`), enquanto o miado sônico continua condicionado à Aura Chad.
+- Visualização da Aura Chad (prompt: `A aura deve aparecer de alguma forma. Vamos evidenciar a aura chad. A aura chad deve ser representada por um circulo que fica perpendicular ao eixo do chad, na altura da cintura. Deve ser quase transparente, e deve ter efeito visual de um radar, cuja onda nasce no eixo do chad e termina 5 metros desse mesmo eixo. Utilize a imagem anexada para entender como a aura deve parecer.` + imagem de referência): modo `uSmoke == 2` em `src/preview_fragment.glsl` e `Render::auraRadar` em `src/preview.cpp` desenhando um disco horizontal quase transparente a `y = 1,02 m` (cintura do Chad), raio exato de `5,0 m`, com 5 ondas concêntricas verdes expandindo do eixo até a borda de 5 m no passe translúcido (`Game::drawTranslucent`).
+
 ## P2, item 18 (Redpill dos Chads e resgate de Betinha por contato + E) (2026-12-06)
 
 Ferramenta de IA utilizada: Antigravity (Gemini 4 Neon).
@@ -386,5 +455,5 @@ Prompts do usuário (lauracgrippa):
 Partes alteradas por IA em `src/preview.cpp`:
 - `struct Redpill`: projétil 3D em formato de cápsula vermelha/branca giratória lançada pelo Chad contra a Teodora quando dentro do alcance (`1,6 m` a `9,5 m`, cooldown `2,8 s`);
 - Colisões da Redpill conforme o `SPEC.md`: atravessa paredes sem colidir (`Redpill × paredes`), e ao atingir Teodora (teste `spheresIntersect` em `src/collisions.cpp`) causa `-1` vida (`damageCat`), partículas vermelhas e desaparece;
-- `Teodora × Betinha`: contato físico na colisão sólida (`resolveCircleCircleXZ`) resgata imediatamente a Betinha sem entrar nela, mantendo também a tecla `E` funcionando de perto (`E / ENCOSTE  RESGATAR` no HUD);
-- `--self-test`: novos testes 79–82 validando resgate por contato físico, disparo de Redpill pelo Chad, passagem livre da Redpill através de parede/barricada e dano de `-1` vida ao atingir Teodora.
+- `Teodora × Betinha`: contato físico na colisão sólida (`resolveCircleCircleXZ`) resgata imediatamente a Betinha sem entrar nela (atualizando `enforceChuruLimit()`), mantendo também a tecla `E` funcionando de perto (`E / ENCOSTE  RESGATAR` no HUD);
+- `--self-test`: novos testes 98–101 validando resgate por contato físico, disparo de Redpill pelo Chad, passagem livre da Redpill através de parede/barricada e dano de `-1` vida ao atingir Teodora.
