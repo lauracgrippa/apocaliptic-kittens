@@ -1,3 +1,20 @@
-https://polyhaven.com/a/rocky_terrain_02
-https://polyhaven.com/a/red_brick
-metal.png: textura procedural original, gerada por scripts/gerar_textura_metal.py (sem assets externos)
+# FONTES e Licenças dos Assets (pasta data/)
+
+## Texturas
+- `rocky_terrain_02_diff_1k.jpg`
+  - FONTE: https://polyhaven.com/a/rocky_terrain_02
+  - Licença: CC0 (Public Domain — uso e redistribuição livres)
+- `red_brick_diff_1k.jpg`
+  - FONTE: https://polyhaven.com/a/red_brick
+  - Licença: CC0 (Public Domain — uso e redistribuição livres)
+- `metal.png`
+  - FONTE: Textura procedural original gerada por `scripts/gerar_textura_metal.py` (sem assets externos; ver `PROMPTS.md`)
+  - Licença: Original do projeto (uso e redistribuição livres)
+
+## Modelos 3D (.obj)
+- `cube.obj`, `sphere.obj`, `plane.obj`, `bunny.obj`
+  - FONTE: Repositório base e laboratórios da disciplina INF01047 (INF/UFRGS) — https://github.com/cgvis-inf-ufrgs/cgvis-base-trabalho-final
+  - Licença: Material didático da disciplina (redistribuição permitida no repositório do trabalho)
+- `chad_skin.obj`, `chad_hair.obj`, `chad_tank.obj`, `chad_short.obj`
+  - FONTE: Malhas low-poly originais geradas por `scripts/gerar_chad_obj.py` (sem assets externos; ver `PROMPTS.md`)
+  - Licença: Original do projeto (uso e redistribuição livres)
