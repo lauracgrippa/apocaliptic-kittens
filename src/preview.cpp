@@ -247,15 +247,23 @@ struct Render {
 };
 
 struct Cat {
-    glm::vec3 pos={0,0,8};float yaw=0,walkPhase=0,motion=0;
+    glm::vec3 pos={0,0,8},scaleAnim={1.f,1.f,1.f};float yaw=0,walkPhase=0,motion=0,scaleTimer=0;
+    void triggerDamageScale(){scaleAnim={1.26f,.72f,1.26f};scaleTimer=.30f;}
+    void triggerActionScale(){scaleAnim={1.14f,1.20f,1.14f};scaleTimer=.22f;}
     void updateAnimation(float speed,float dt){
         if(speed>.01f){walkPhase+=(speed>4.5f?13.f:8.f)*dt;motion=std::min(1.f,motion+dt*7);}
         else motion=std::max(0.f,motion-dt*9);
+        if(scaleTimer>0){
+            scaleTimer=std::max(0.f,scaleTimer-dt);
+            float k=clamp(dt*10.f,0.f,1.f);
+            scaleAnim=scaleAnim*(1.f-k)+glm::vec3(1.f)*k;
+            if(scaleTimer==0.f)scaleAnim={1.f,1.f,1.f};
+        }
     }
     void draw(const Render& r,float t)const{
         const glm::vec3 orange{.99f,.39f,.08f},dark{.30f,.16f,.13f},cream{1.0f,.81f,.52f};
         float bob=.035f*std::sin(walkPhase*2)*motion;
-        glm::mat4 root=cg::translate(pos+glm::vec3(0,bob,0))*cg::rotate_y(yaw);
+        glm::mat4 root=cg::translate(pos+glm::vec3(0,bob,0))*cg::rotate_y(yaw)*cg::scale(scaleAnim);
         r.ball(root,{0,.56f,.08f},{.42f,.34f,.66f},orange);
         r.ball(root,{0,.65f,-.55f},{.35f,.34f,.33f},orange);
         r.ball(root,{0,.41f,-.76f},{.19f,.13f,.13f},cream);
@@ -333,24 +341,35 @@ struct Chad {
     }
 };
 struct Drone {
-    float u=0.15f,speed=.13f,clock=.2f;
+    float u=0.15f,speed=.13f,clock=.2f,yaw=0.f,spotCooldown=0.f;
+    bool spotting=false;
     glm::vec3 pos={-4,4.1f,-12};
     void update(float dt){
+        spotCooldown=std::max(0.f,spotCooldown-dt);
         clock+=dt*speed;
         // Cosine easing gives zero velocity at each endpoint, including the turnaround.
         u=.5f-.5f*std::cos(2.f*PI*clock);
         const glm::vec3 p0{-5,4.2f,-12},p1{-1,6.f,-7},p2{5,5.1f,-23},p3{-3,4.7f,-25};
-        float v=1-u;pos=v*v*v*p0+3*v*v*u*p1+3*v*u*u*p2+u*u*u*p3;
+        float v=1.f-u;
+        pos=v*v*v*p0+3.f*v*v*u*p1+3.f*v*u*u*p2+u*u*u*p3;
+        // Orient drone along the cubic Bezier tangent B'(u) * du/dt.
+        glm::vec3 dB=3.f*v*v*(p1-p0)+6.f*v*u*(p2-p1)+3.f*u*u*(p3-p2);
+        float duDt=PI*speed*std::sin(2.f*PI*clock);
+        glm::vec3 vel=dB*duDt;
+        if(vel.x*vel.x+vel.z*vel.z>1e-5f) yaw=std::atan2(-vel.x,-vel.z);
     }
     void draw(const Render& r,float t)const{
-        glm::mat4 I(1);
-        r.box(I,pos,{.65f,.24f,.52f},{.35f,.43f,.48f});
+        glm::mat4 root=cg::translate(pos)*cg::rotate_y(yaw);
+        r.box(root,{0,0,0},{.65f,.24f,.52f},{.35f,.43f,.48f},0,0,0,r.metalTex,1.f);
         for(float s:{-1.f,1.f}){
-          r.box(I,pos+glm::vec3(s*.54f,.03f,0),{.60f,.07f,.08f},{.57f,.64f,.65f});
-          r.ball(I,pos+glm::vec3(s*.78f,.08f,0),{.28f,.025f,.28f},{.12f,.14f,.17f});
+          r.box(root,{s*.54f,.03f,0},{.60f,.07f,.08f},{.57f,.64f,.65f},0,0,0,r.metalTex,1.f);
+          r.ball(root,{s*.78f,.08f,0},{.28f,.025f,.28f},{.12f,.14f,.17f});
         }
-        r.ball(I,pos+glm::vec3(0,-.17f,-.26f),{.18f,.14f,.15f},
-          {.94f,.13f+.12f*std::sin(t*7),.12f});
+        glm::vec3 eyeCol=spotting?glm::vec3(1.f,.08f,.05f):glm::vec3(.94f,.13f+.12f*std::sin(t*7),.12f);
+        r.ball(root,{0,-.17f,-.26f},{.18f,.14f,.15f},eyeCol);
+        // Surveillance footprint marker projected on the arena floor directly beneath the drone.
+        glm::vec3 scanCol=spotting?glm::vec3(1.f,.12f,.08f):glm::vec3(.95f,.72f,.16f);
+        r.ball(glm::mat4(1),{pos.x,.04f,pos.z},{2.55f,.03f,2.55f},scanCol);
     }
 };
 struct Projectile {glm::vec3 pos,velocity;float life=2.f;};
@@ -370,12 +389,12 @@ std::vector<WallAABB> makeWalls(){
 }
 void drawEnvironment(const Render& r){
     glm::mat4 I(1);
-    r.box(I,{0,-.34f,-9},{23,.65f,73},{.47f,.49f,.51f},0,0,0,r.groundTex,.45f);
-    r.box(I,{0,-.012f,-9},{17,.035f,72},{.46f,.49f,.50f},0,0,0,r.metalTex,.25f);
+    r.box(I,{0,-.34f,-9},{23,.65f,46},{.47f,.49f,.51f},0,0,0,r.groundTex,.45f);
+    r.box(I,{0,-.012f,-9},{17,.035f,45},{.46f,.49f,.50f},0,0,0,r.metalTex,.25f);
     // Three-dimensional brick campus facades, with side passages and skylights.
     for(float side:{-1.f,1.f}){
-        r.box(I,{side*10.5f,3.0f,-9},{1.75f,6.f,72},{.63f,.54f,.53f},0,0,0,r.brickTex,.5f);
-        r.box(I,{side*9.65f,3.f,-9},{.19f,5.8f,71},{.30f,.30f,.36f},0,0,0,r.metalTex,.25f);
+        r.box(I,{side*10.5f,3.0f,-9},{1.75f,6.f,46},{.63f,.54f,.53f},0,0,0,r.brickTex,.5f);
+        r.box(I,{side*9.65f,3.f,-9},{.19f,5.8f,45},{.30f,.30f,.36f},0,0,0,r.metalTex,.25f);
         for(int k=0;k<11;k++){
             float z=9.5f-k*3.6f;
             for(int level=0;level<2;level++){
@@ -399,6 +418,9 @@ void drawEnvironment(const Render& r){
     r.box(I,{5.78f,1.3f,-19.18f},{6.3f,2.6f,.65f},{.44f,.43f,.44f},0,0,0,r.brickTex,.5f);
     r.box(I,{0,.85f,-26.75f},{3.2f,1.7f,.80f},{.45f,.42f,.39f},0,0,0,r.metalTex,.25f);
     r.box(I,{0,4.0f,-30.5f},{20.f,1.f,.9f},{.20f,.25f,.28f});
+    // End walls matching makeWalls() AABBs at z=-30.75 and z=+12.75 (no invisible boundaries).
+    r.box(I,{0,3.0f,-30.85f},{20.5f,6.f,.7f},{.58f,.49f,.48f},0,0,0,r.brickTex,.5f);
+    r.box(I,{0,3.0f,12.85f},{20.5f,6.f,.7f},{.58f,.49f,.48f},0,0,0,r.brickTex,.5f);
     // Ambient safety lights, hazard markings and ground props.
     for(float z:{3.f,-6.f,-15.f,-24.f}){
        r.box(I,{-.1f,.045f,z},{2.6f,.025f,.24f},{.78f,.54f,.12f});
@@ -421,7 +443,8 @@ struct Game {
   Cat cat;std::vector<Chad> chads;std::vector<Beta> betas;
   Drone drone;std::vector<Projectile> shots;std::vector<Particle> particles;
   std::vector<WallAABB> walls=makeWalls();
-  int life=9,saved=0,round=1;float time=0,attackCooldown=0,sonicCooldown=0,attackVisual=0,damageVisual=0;
+  int life=9,saved=0,rescueGoal=2,round=1;
+  float time=0,hydration=100.f,contactInvuln=0,attackCooldown=0,sonicCooldown=0,attackVisual=0,damageVisual=0;
   bool won=false,lost=false,fedorDetectado=false;unsigned int particleSeed=713;
   std::mt19937 rng;unsigned int seed=0;
   explicit Game(unsigned int s=std::random_device{}()){seed=s;rng.seed(s);reset(false);}
@@ -442,14 +465,14 @@ struct Game {
   // carryCat=true (after a victory) keeps the cat's lives; otherwise the run starts from scratch.
   // Every start re-rolls Betinhas, Chads (position and patrol) and the drone phase. Teodora always starts at the same spot.
   void reset(bool carryCat){
-    int keptLife=life;
+    int keptLife=life;float keptHydration=hydration;
     // Previous layout: every reset must move each Betinha/Chad and the drone noticeably.
     std::vector<glm::vec3> prevBetas,prevChads;float prevDrone=drone.clock;bool hadLayout=!betas.empty();
     for(auto& b:betas)prevBetas.push_back(b.pos);
     for(auto& c:chads)prevChads.push_back(c.pos);
-    cat=Cat{};saved=0;time=0;attackCooldown=0;sonicCooldown=0;
+    cat=Cat{};saved=0;rescueGoal=2;contactInvuln=0;time=0;attackCooldown=0;sonicCooldown=0;
     attackVisual=0;damageVisual=0;won=lost=fedorDetectado=false;drone=Drone{};shots.clear();particles.clear();
-    if(carryCat){life=keptLife;round++;}else{life=9;round=1;}
+    if(carryCat){life=keptLife;hydration=keptHydration;round++;}else{life=9;hydration=100.f;round=1;}
     particleSeed=static_cast<unsigned int>(rng());
     do drone.clock=rand01();
     while(hadLayout&&std::abs(drone.clock-std::fmod(prevDrone,1.f))<.15f);
@@ -475,6 +498,12 @@ struct Game {
     // Grace period so every Betinha can be reached before the first attack.
     for(auto& ch:chads)ch.cooldown=4.0f;
   }
+  void damageCat(){
+    if(contactInvuln>0||ended())return;
+    life--;damageVisual=.55f;contactInvuln=1.2f;
+    cat.triggerDamageScale();
+    burst(cat.pos+glm::vec3(0,.8f,0),{1.f,.18f,.14f});
+  }
   void burst(glm::vec3 p,glm::vec3 color){
     for(int i=0;i<15;i++){
       particleSeed=particleSeed*1664525u+1013904223u;
@@ -487,29 +516,28 @@ struct Game {
   bool ended()const{return won||lost;}
   int deadBetas()const{int n=0;for(auto& b:betas)if(b.hp<=0)n++;return n;}
   int aliveChads()const{int n=0;for(auto& c:chads)if(c.alive())n++;return n;}
-  bool nearRescue()const{for(auto& b:betas)if(b.alive()&&glm::distance(cat.pos,b.pos)<1.9f)return true;return false;}
+  bool nearRescue()const{for(auto& b:betas)if(b.alive()&&circlesIntersectXZ(cat.pos,1.5f,b.pos,.4f))return true;return false;}
   void rescue(){
     if(ended())return;
-    for(auto& b:betas)if(b.alive()&&glm::distance(cat.pos,b.pos)<1.9f){
-      b.saved=true;saved++;burst(b.pos+glm::vec3(0,1.5f,0),{.2f,1.f,.56f});break;
+    for(auto& b:betas)if(b.alive()&&circlesIntersectXZ(cat.pos,1.5f,b.pos,.4f)){
+      b.saved=true;saved++;cat.triggerActionScale();burst(b.pos+glm::vec3(0,1.5f,0),{.2f,1.f,.56f});break;
     }
-    if(saved>=2)won=true;
+    if(saved>=rescueGoal)won=true;
   }
   void pawAttack(float yaw){
     if(ended()||attackCooldown>0)return;
-    attackCooldown=.43f;attackVisual=.24f;
+    attackCooldown=.43f;attackVisual=.24f;cat.triggerActionScale();
     glm::vec3 front=cg::forward(yaw);
     for(auto& ch:chads){
       if(!ch.alive())continue;
-      glm::vec3 dif=ch.pos-cat.pos;dif.y=0;float d=glm::length(dif);
-      if(d<2.3f && d>.01f && glm::dot(front,dif/d)>.40f){
+      if(pointInMeleeSectorXZ(cat.pos,front,ch.pos,2.3f,.40f)){
         ch.hp--;burst(ch.pos+glm::vec3(0,1.5f,0),{1.f,.35f,.11f});break;
       }
     }
   }
   void miau(float yaw,float pitch){
     if(ended()||!fedorDetectado||sonicCooldown>0)return;
-    sonicCooldown=.62f;attackVisual=.22f;
+    sonicCooldown=.62f;attackVisual=.22f;cat.triggerActionScale();
     glm::vec3 d=cg::forward(yaw,pitch);
     shots.push_back({cat.pos+glm::vec3(0,.78f,0)+d*.52f,d*17.f,1.8f});
   }
@@ -518,20 +546,42 @@ struct Game {
     sonicCooldown=std::max(0.f,sonicCooldown-dt);
     attackVisual=std::max(0.f,attackVisual-dt);
     damageVisual=std::max(0.f,damageVisual-dt);
-    if(ended()){fedorDetectado=false;return;}
+    contactInvuln=std::max(0.f,contactInvuln-dt);
+    if(ended()){fedorDetectado=false;drone.spotting=false;return;}
+    hydration=std::max(0.f,hydration-(sprint?2.0f:0.8f)*dt);
     fedorDetectado=false;
     for(const auto& ch:chads){
       if(!ch.alive())continue;
-      glm::vec2 catXZ(cat.pos.x,cat.pos.z), chadXZ(ch.pos.x,ch.pos.z);
-      if(glm::distance(catXZ,chadXZ)<=5.0f){fedorDetectado=true;break;}
+      if(circlesIntersectXZ(cat.pos,0.f,ch.pos,5.0f)){fedorDetectado=true;break;}
     }
     if(glm::length(move)>.01f){
        move=glm::normalize(move);float speed=sprint?6.2f:3.75f;
        cat.pos=slideAgainstWalls(cat.pos,move*speed*dt,.35f,walls);
        cat.updateAnimation(speed,dt);
     }else cat.updateAnimation(0,dt);
+    // Solid entity collisions: Teodora cannot walk through Chads (loses 1 life on contact) or Betinhas.
+    for(const auto& ch:chads){
+      if(!ch.alive())continue;
+      bool hit=false;
+      glm::vec3 pushed=resolveCircleCircleXZ(cat.pos,.35f,ch.pos,.48f,&hit);
+      if(hit){
+        if(!collidesWithMap(pushed,.35f,walls))cat.pos=pushed;
+        damageCat();
+      }
+    }
+    for(const auto& b:betas){
+      if(!b.alive())continue;
+      bool hit=false;
+      glm::vec3 pushed=resolveCircleCircleXZ(cat.pos,.35f,b.pos,.42f,&hit);
+      if(hit && !collidesWithMap(pushed,.35f,walls))cat.pos=pushed;
+    }
     cat.yaw=yaw;
     drone.update(dt);
+    drone.spotting=droneSeesTarget(drone.pos,cat.pos,2.55f,walls);
+    if(drone.spotting && drone.spotCooldown<=0){
+      damageCat();
+      drone.spotCooldown=2.2f;
+    }
     for(auto& b:betas)b.alert=std::max(0.f,b.alert-dt);
     for(auto& ch:chads){
       if(!ch.alive())continue;
@@ -569,7 +619,20 @@ struct Game {
         if(targetingBeta && targetBeta>=0 && betas[targetBeta].alive()){
           betas[targetBeta].hp--;betas[targetBeta].alert=1.f;
           burst(betas[targetBeta].pos+glm::vec3(0,1.f,0),{1.f,.16f,.12f});
-        } else if(distPlayer<1.5f){life--;damageVisual=.55f;}
+        } else if(circlesIntersectXZ(ch.pos,1.15f,cat.pos,.35f)){damageCat();}
+      }
+      // Keep Chads from overlapping Teodora or Betinhas.
+      bool hitCat=false;
+      glm::vec3 pushedC=resolveCircleCircleXZ(ch.pos,.48f,cat.pos,.35f,&hitCat);
+      if(hitCat){
+        if(!collidesWithMap(pushedC,.40f,walls))ch.pos=pushedC;
+        damageCat();
+      }
+      for(const auto& b:betas){
+        if(!b.alive())continue;
+        bool hitB=false;
+        glm::vec3 pushedB=resolveCircleCircleXZ(ch.pos,.48f,b.pos,.42f,&hitB);
+        if(hitB && !collidesWithMap(pushedB,.40f,walls))ch.pos=pushedB;
       }
     }
     for(auto& shot:shots){
@@ -578,7 +641,7 @@ struct Game {
       if(collidesWithMap(shot.pos,.15f,walls)){burst(shot.pos,{.45f,.72f,1.f});shot.life=0;continue;}
       for(auto& ch:chads)if(ch.alive()){
         glm::vec3 target=ch.pos+glm::vec3(0,1.35f,0);
-        if(glm::distance(shot.pos,target)<.95f){
+        if(spheresIntersect(shot.pos,.20f,target,.75f)){
           ch.hp--;burst(shot.pos,{.85f,.54f,1.f});shot.life=0;break;
         }
       }
@@ -587,7 +650,7 @@ struct Game {
     for(auto& p:particles){p.pos+=p.vel*dt;p.vel.y-=7.f*dt;p.life-=dt;}
     particles.erase(std::remove_if(particles.begin(),particles.end(),[](const Particle& p){return p.life<=0;}),particles.end());
     if(deadBetas()>1||life<=0)lost=true;
-    if(saved>=2)won=true;
+    if(saved>=rescueGoal)won=true;
   }
   void draw(const Render& r)const{
     drawEnvironment(r);
@@ -699,7 +762,7 @@ void drawHUD(Overlay& o,const Input& state){
  o.rect(0,0,640,4,.10f,.09f,.09f);
  o.rect(0,284,640,9,.08f,.09f,.10f);
  o.rect(0,3,640,2,.65f,.29f,.12f);
- o.text(12,13,"UFRGS // INF 01",2,.95f,.62f,.32f);
+ o.text(12,13,"UFRGS // FASE "+std::to_string(g.round),2,.95f,.62f,.32f);
  o.text(508,13,state.fps?"CAT EYE":"CAT CHASE",2,.82f,.90f,.79f);
  if(state.fps)drawFirstPersonCat(o,g.cat,g.attackVisual);
  // Crosshair.
@@ -713,10 +776,19 @@ void drawHUD(Overlay& o,const Input& state){
  for(int x:{8,124,250,380,510,627}){
    o.rect(x,302,4,4,.58f,.57f,.51f);o.rect(x+1,303,2,2,.14f,.14f,.15f);
  }
- o.text(22,306,"VIDAS",2,.73f,.71f,.64f);
- o.text(31,324,std::to_string(std::max(0,g.life)),4,1.f,.39f,.28f);
+ o.text(12,306,"VIDAS",1,.73f,.71f,.64f);
+ o.text(16,320,std::to_string(std::max(0,g.life)),4,1.f,.39f,.28f);
+ // Barra de hidratacao da Teodora (funcionalidade extra obrigatoria do SPEC).
+ float hydFrac=clamp(g.hydration/100.f,0.f,1.f);
+ o.text(54,306,"AGUA "+std::to_string((int)std::round(g.hydration))+"%",1,.56f,.85f,.98f);
+ o.rect(54,320,66,18,.10f,.11f,.13f);
+ o.rect(56,322,62,14,.16f,.18f,.22f);
+ float hr=hydFrac<.25f?.95f:(hydFrac<.50f?.95f:.20f);
+ float hg=hydFrac<.25f?.25f:(hydFrac<.50f?.78f:.72f);
+ float hb=hydFrac<.25f?.22f:(hydFrac<.50f?.20f:.98f);
+ o.rect(56,322,62.f*hydFrac,14,hr,hg,hb);
  o.text(143,306,"BETINHAS",2,.80f,.77f,.70f);
- o.text(160,325,std::to_string(g.saved)+"/2",3,.98f,.83f,.31f);
+ o.text(160,325,std::to_string(g.saved)+"/"+std::to_string(g.rescueGoal),3,.98f,.83f,.31f);
  // Pixel-art cat portrait in the center, changing color on damage.
  o.rect(273,301,92,55,.12f,.11f,.12f);
  float rr=g.damageVisual>0?.94f:.96f,gg=g.damageVisual>0?.14f:.47f;
@@ -728,6 +800,10 @@ void drawHUD(Overlay& o,const Input& state){
  o.text(277,348,"TEO",1,.93f,.80f,.65f);
  o.text(395,306,"CHADS",2,.74f,.71f,.65f);
  o.text(417,325,std::to_string(g.aliveChads()),3,1.f,.35f,.28f);
+ if(g.drone.spotting&&!g.ended()){
+   o.rect(192,68,256,22,.48f,.06f,.06f,.90f);
+   o.text(204,73,"DRONE AVISTOU VOCE!",2,1.f,.85f,.32f);
+ }
  if(g.fedorDetectado&&!g.ended()){
    o.rect(182,94,276,24,.07f,.24f,.09f,.88f);
    o.text(192,100,"FEDOR CHAD DETECTADO",2,.45f,1.f,.42f);
@@ -828,7 +904,27 @@ int main(int argc,char**argv){
      for(size_t k=0;k<pc.size();k++)if(glm::distance(pc[k].pos,c.chads[k].pos)<3.f)return 56;
      if(std::abs(pd-c.drone.clock)<.15f)return 57;
    }
-   std::cout<<"OK: colisoes, resgates, condicao de vitoria, Bezier, fedor (5m), miado sonico, spawns aleatorios e estado entre rodadas.\n";
+   // Solid Teodora x Chad collision + contact damage + scale animation.
+   Game colTest(3);
+   colTest.cat.pos={0,0,0}; colTest.chads[0].pos={0,0,.3f};
+   int beforeLife=colTest.life;
+   colTest.update(0.016f,{0,0,0},false,0);
+   if(colTest.life!=beforeLife-1)return 58;
+   if(circlesIntersectXZ(colTest.cat.pos,.34f,colTest.chads[0].pos,.47f))return 59;
+   if(colTest.cat.scaleTimer<=0.f)return 60;
+   // Drone vision detection (clear LOS vs blocked by wall) and Bezier tangent orientation.
+   Drone dr; dr.update(.05f);
+   if(!droneSeesTarget(dr.pos,{dr.pos.x,0,dr.pos.z},2.55f,colTest.walls))return 61;
+   if(droneSeesTarget({-5,4.5f,-6},{-5,0,-10},10.f,colTest.walls))return 62;
+   // Orbital camera clamped inside walls.
+   glm::vec3 camClamped=clampCameraToWalls({8.5f,.7f,0},{12.5f,1.2f,0},.35f,colTest.walls);
+   if(camClamped.x>=9.55f)return 63;
+   // Hydration drains over time.
+   if(colTest.hydration>=100.f)return 64;
+   // Hydration is carried into the next round on victory and refilled on a full restart.
+   Game hy(5);hy.hydration=40.f;hy.reset(true);if(hy.hydration!=40.f)return 65;
+   hy.reset(false);if(hy.hydration!=100.f)return 66;
+   std::cout<<"OK: colisoes (paredes/entidades/drone/camera), resgates, vitoria, Bezier+tangente, escala, hidratacao, fedor (5m), miado sonico, spawns aleatorios e estado entre rodadas.\n";
    return 0;
  }
  if(!glfwInit()){std::cerr<<"GLFW sem suporte a video/driver.\n";return 1;}
@@ -880,6 +976,7 @@ int main(int argc,char**argv){
        focus=st.game.cat.pos+glm::vec3(0,.67f,0);
        glm::vec3 direction=cg::forward(st.orbitYaw,st.orbitPitch);
        camera=focus-direction*st.orbitDist+glm::vec3(0,.18f,0);
+       camera=clampCameraToWalls(focus,camera,.35f,st.game.walls);
      }
      glBindFramebuffer(GL_FRAMEBUFFER,lowRes.framebuffer);
      glViewport(0,0,Overlay::W,Overlay::H);

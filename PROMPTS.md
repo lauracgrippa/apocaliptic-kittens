@@ -135,6 +135,8 @@ Partes alteradas por IA em `src/preview.cpp`:
 
 ## Comentários FONTE e documentação de licenças de assets (2026-12-05)
 
+## Centralização de colisões, colisões sólidas, escala da Teodora, visão do drone, HUD de hidratação e correções visuais (2026-12-05)
+
 Ferramenta de IA utilizada: Antigravity (Gemini 4 Neon).
 
 Prompts do usuário (lauracgrippa):
@@ -144,3 +146,9 @@ Prompts do usuário (lauracgrippa):
 Partes alteradas por IA:
 - `src/preview.cpp`, `include/cg_math.h`, `src/collisions.cpp`, `src/overlay.cpp`, `src/preview_fragment.glsl`, `CMakeLists.txt`: adição de comentários `FONTE` em maiúsculo identificando o código-base de INF01047 (INF/UFRGS), bibliotecas e formulações matemáticas utilizadas;
 - `data/FONTES.txt`: documentação completa de fontes e licenças (CC0 da Poly Haven, material da disciplina e assets originais gerados por scripts).
+
+- `2. sim` (implementar os itens P1 #8 a #13: centralizar todos os testes de intersecção em `src/collisions.cpp`, colisões sólidas Teodora × Chad/Betinha + dano por contato, transformação de escala da Teodora, visão/dano do Drone + orientação pela tangente da Bézier, barra de hidratação no HUD e correção de paredes invisíveis + colisão da câmera orbital)
+
+Partes alteradas por IA:
+- `include/collisions.h` e `src/collisions.cpp`: centralização dos testes círculo × AABB, círculo × círculo com resolução sólida, esfera × esfera, setor angular (patada), segmento × AABB (método slab), linha de visão do drone (`droneSeesTarget`) e recuo da câmera orbital (`clampCameraToWalls`);
+- `src/preview.cpp`: uso de `collisions.cpp` em todos os testes de intersecção, colisões sólidas com dano por contato e invulnerabilidade breve, transformação de escala animada (`cg::scale`) na Teodora em dano e interações, orientação do drone pela derivada $B'(u)\cdot du/dt$ da Bézier + marcador de varredura no chão + alerta/dano ao avistar a gata, barra de hidratação `AGUA` e fase dinâmica no HUD, paredes de fundo e frente (`z = -30.85` e `z = +12.85`) desenhadas, recuo da câmera orbital contra paredes e novos testes no `--self-test`.
