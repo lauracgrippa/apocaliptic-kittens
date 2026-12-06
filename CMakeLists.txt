@@ -1,5 +1,5 @@
-# Este arquivo CMakeLists.txt foi adaptado a partir do projeto castor
-# do PET INF/UFRGS (https://github.com/petcomputacaoufrgs/castor-fcg),
+# FONTE: Adaptado do repositorio base de INF01047 (https://github.com/cgvis-inf-ufrgs/cgvis-base-trabalho-final),
+# originalmente baseado no projeto castor do PET INF/UFRGS (https://github.com/petcomputacaoufrgs/castor-fcg),
 # com algumas modificações vindas do arquivo CMakeLists.txt criado
 # pelos alunos Luis Melo e Santiago Gonzaga em 2023/1.
 

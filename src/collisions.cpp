@@ -1,3 +1,4 @@
+// FONTE: Teste de interseccao circulo x AABB baseado na formulacao de colisoes de INF01047 (INF/UFRGS).
 #include "collisions.h"
 #include <algorithm>
 #include <cmath>

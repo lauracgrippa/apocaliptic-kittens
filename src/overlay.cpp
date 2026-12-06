@@ -1,3 +1,4 @@
+// FONTE: HUD 2D e fonte bitmap 5x7 procedural gerados com auxilio de IA (ver PROMPTS.md).
 #include "overlay.h"
 #include <unordered_map>
 #include <array>

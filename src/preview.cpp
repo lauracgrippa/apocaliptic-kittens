@@ -1,5 +1,8 @@
 // Apocaliptic Kittens — visual prototype, no game engine.
-// Based on the GLFW/GLAD/GLM/tinyobj stack supplied in the UFRGS course ZIP.
+// FONTE: Estrutura base OpenGL 3.3 Core e bibliotecas (GLFW, GLAD, GLM, tinyobjloader, stb_image)
+// reutilizadas do repositorio base da disciplina INF01047 (INF/UFRGS):
+// https://github.com/cgvis-inf-ufrgs/cgvis-base-trabalho-final
+// FONTE: Assets (texturas Poly Haven CC0 e malhas .obj) documentados em data/FONTES.txt.
 #include <glad/glad.h>
 #include <GLFW/glfw3.h>
 #include <glm/glm.hpp>

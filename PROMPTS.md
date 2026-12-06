@@ -113,3 +113,15 @@ Prompts do usuário (lauracgrippa):
 Partes alteradas por IA:
 - `src/preview.cpp`: renderização da fumaça verde animada sobre o Chad, detecção de fedor num raio de 5 m (`fedorDetectado`), liberação do miado sônico (`miau`) condicionada à detecção, aviso `FEDOR CHAD DETECTADO` e indicador `MIAU` (`BLOQ`/`OK`) no HUD, e testes no `--self-test`;
 - `src/preview_fragment.glsl`: suporte a transparência/efeito visual da fumaça.
+
+## Comentários FONTE e documentação de licenças de assets (2026-12-05)
+
+Ferramenta de IA utilizada: Antigravity (Gemini 4 Neon).
+
+Prompts do usuário (lauracgrippa):
+- `começar por P0, item 1.` → `1. Opção A / 2. sim / 3. sim` (seguir para P0, item 2: comentários `FONTE` em maiúsculo no código e licenças em `data/FONTES.txt`)
+- `1. Crie um commit separado IA: add FONTE attribution comments and asset licenses (já registrando o prompt em PROMPTS.md) numa branch separada a partir da main`
+
+Partes alteradas por IA:
+- `src/preview.cpp`, `include/cg_math.h`, `src/collisions.cpp`, `src/overlay.cpp`, `src/preview_fragment.glsl`, `CMakeLists.txt`: adição de comentários `FONTE` em maiúsculo identificando o código-base de INF01047 (INF/UFRGS), bibliotecas e formulações matemáticas utilizadas;
+- `data/FONTES.txt`: documentação completa de fontes e licenças (CC0 da Poly Haven, material da disciplina e assets originais gerados por scripts).

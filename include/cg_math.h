@@ -1,6 +1,7 @@
 #pragma once
-// Matrices authored for the INF01047 assignment. GLM is used only for vector/matrix
-// storage and basic vector operators, NEVER for camera or transform construction.
+// FONTE: Matrizes Model, View e Projection implementadas conforme a formulacao matematica
+// das aulas da disciplina INF01047 (INF/UFRGS). GLM (MIT License) e usada apenas para
+// armazenamento de vetores/matrizes e operacoes basicas, nunca para camera/transformacoes.
 #include <glm/glm.hpp>
 #include <cmath>
 namespace cg {
