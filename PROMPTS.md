@@ -425,3 +425,4 @@ Partes alteradas por IA em `src/preview.cpp`:
 - Consequência de desidratação (`hydration == 0%`): bloqueio da corrida (`Shift`) por cansaço e perda de `-1` vida a cada `8 s` (`damageCat(true)`) até beber água;
 - HUD: exibição de `AGUA` arredondada com `std::round` para inteiro (`0%`–`100%`) + barra colorida ao lado de `VIDAS`, e avisos `BEBENDO AGUA...` e `DESIDRATADA! BEBA AGUA!`;
 - `--self-test`: novos testes 88–97 validando spawns das poças em 200 seeds, taxas de dreno (1,5%/s e 3,0%/s), recarga (+20%/s limitada a 100%), bloqueio do sprint em 0%, dano de -1 vida exatamente após 8 s e desbloqueio ao beber água.
+- Ajuste visual (prompt: `As poças devem ter tamanho variável e cor um pouco mais transparente da cor azul opaca atual.`): raio das poças sorteado em `[0,75 m, 1,75 m]` respeitando paredes; suporte a `uAlpha` no fragment shader (`src/preview_fragment.glsl`) com alpha blending (`0,46` no disco principal e `0,30` no anel interno) em `Puddle::draw`.

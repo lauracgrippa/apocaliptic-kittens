@@ -394,10 +394,18 @@ struct Drone {
 struct Puddle {
     glm::vec3 pos;float radius=1.15f,phase=0.f;
     void draw(const Render& r,float t)const{
-        // Flat textured water puddle on the floor with subtle animated ripple ring.
+        // Translucent textured water puddle on the floor with variable radius and animated ripple.
         float ripple=1.f+.04f*std::sin(t*2.8f+phase);
-        r.ball(glm::mat4(1),{pos.x,.018f,pos.z},{radius*2.f,0.028f,radius*2.f},{.14f,.54f,.86f});
-        r.ball(glm::mat4(1),{pos.x,.026f,pos.z},{radius*1.25f*ripple,0.022f,radius*1.25f*ripple},{.38f,.80f,.98f});
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
+        glDepthMask(GL_FALSE);
+        glUniform1f(r.uAlpha,.46f);
+        r.ball(glm::mat4(1),{pos.x,.018f,pos.z},{radius*2.f,0.024f,radius*2.f},{.16f,.58f,.90f});
+        glUniform1f(r.uAlpha,.30f);
+        r.ball(glm::mat4(1),{pos.x,.026f,pos.z},{radius*1.25f*ripple,0.018f,radius*1.25f*ripple},{.48f,.86f,1.f});
+        glUniform1f(r.uAlpha,1.f);
+        glDepthMask(GL_TRUE);
+        glDisable(GL_BLEND);
     }
 };
 struct Churu {
@@ -538,15 +546,16 @@ struct Game {
       glm::vec3 p=randomSpawn(.45f,3.5f,avoid,2.5f);churuPos.push_back(p);
       churus.push_back({p,2.f*PI*rand01(),2.f*PI*rand01(),false});
     }
-    // Water puddles distributed across the corridor for hydration recovery (+20%/s).
+    // Water puddles distributed across the corridor for hydration recovery (+20%/s), with variable size.
     puddles.clear();std::vector<glm::vec3> puddlePos;
     const float puddleZones[3][2]={{-5.f,4.f},{-17.f,-9.f},{-28.f,-20.f}};
     for(int i=0;i<3;i++){
       std::vector<glm::vec3> avoid=puddlePos;
       if(i<(int)prevPuddles.size())avoid.push_back(prevPuddles[i]);
-      glm::vec3 p=randomSpawn(1.15f,2.5f,avoid,3.5f,puddleZones[i][0],puddleZones[i][1]);
+      float rad=0.75f+1.0f*rand01();
+      glm::vec3 p=randomSpawn(rad,2.5f,avoid,3.5f,puddleZones[i][0],puddleZones[i][1]);
       puddlePos.push_back(p);
-      puddles.push_back({p,1.15f,2.f*PI*rand01()});
+      puddles.push_back({p,rad,2.f*PI*rand01()});
     }
     chads.clear();std::vector<glm::vec3> chadPos;
     const float speeds[3]={1.65f,1.7f,1.8f};
@@ -1133,11 +1142,17 @@ int main(int argc,char**argv){
    // Hydration & water puddles: drain rates (0.5/1.5/3.0 %/s), puddle refill (+20%/s capped at 100%),
    // dehydration sprint lock and -1 life every 8s until drinking.
    {
+     float minRad=1e9f,maxRad=0.f;
      for(unsigned int s=1;s<=200;s++){
        Game g(s);
        if(g.puddles.size()!=3)return 88;
-       for(auto& pu:g.puddles)if(collidesWithMap(pu.pos,pu.radius,g.walls))return 89;
+       for(auto& pu:g.puddles){
+         if(pu.radius<0.74f||pu.radius>1.76f)return 88;
+         if(collidesWithMap(pu.pos,pu.radius,g.walls))return 89;
+         minRad=std::min(minRad,pu.radius);maxRad=std::max(maxRad,pu.radius);
+       }
      }
+     if(maxRad-minRad<0.5f)return 89;
      Game h(33);h.puddles.clear();h.chads.clear();h.churus.clear();h.drone.pos={0,5,-28};
      h.cat.pos={0,0,0};
      // Walk drains 1.5%/s; sprint drains 3.0%/s.
