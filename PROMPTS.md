@@ -411,3 +411,17 @@ Partes alteradas por IA em `src/preview.cpp`:
 - Spawn aleatório de Churus fora das paredes igual ao número de Betinhas vivas no mapa, invariante `enforceChuruLimit()` após resgate ou morte de Betinha para que `activeChurus() <= activeBetas()` em qualquer instante, e coleta por contato via `circlesIntersectXZ` (`src/collisions.cpp`);
 - HUD atualizado mostrando `VIDAS` no formato `X/9` e aviso `CHURU! +1 VIDA` na coleta;
 - `--self-test`: novos testes 79–87 validando vida inicial 9, spawn fora de paredes em 200 seeds, rotação por `dt`, teto em 9 na coleta e no dano a partir de valores > 9, cura de 8 → 9 e teto dinâmico de Churus conforme Betinhas presentes no mapa.
+
+## P2, itens 14 (hidratação) e 16 (poças d'água): poças, dreno e consequência de desidratação (2026-12-06)
+
+Ferramenta de IA utilizada: Antigravity (Gemini 4 Neon).
+
+Prompt do usuário (lauracgrippa):
+- `Continue na hidratação: * valor tipo float, vai de 0 a 100% * também está presente no rodápe (HUD), ao lado de "vidas", mantendo o estilo do HUD atual no HUD, a hidrataçao da gata teodora deve aparecer assim: * valor inicial: 100% * valor maximo: 100% * valor deve ser arredondado para parecer um inteiro no HUD. por exemplo, se a hidrataçao estiver em 34,2%, no HUD ela aparece com 34% * maneira de ser recuperada: poça d'agua no chão do cenario. ao passar sobre uma poça, a gata teodora bebe e recupera a hidrataçao (enche gradualmente, 20% por segundo, enquanto estiver sobre a poça, até chegar em 100%) * maneira de sofrer dano: a hidrataçao cai com o tempo. se a gata estiver andando, cai 1,5% por segundo. se a gata estiver correndo, cai 3,0%. * consequencia da hidratacao == 0%: enquanto hydration == 0%, a Teodora perde a habilidade de correr (Shift fica bloqueado por cansaço) e sofre -1 vida a cada 8 segundos até beber água (essa ideia foi dada pelo gemini, e ele disse que "assim a hidratação tem peso real no gameplay sem exigir mecânicas complexas")`
+
+Partes alteradas por IA em `src/preview.cpp`:
+- `struct Puddle`: 3 poças d'água texturizadas no chão do corredor com anel animado, sorteadas fora das paredes por zona e renovadas a cada reinício;
+- Mecânica de hidratação (`float hydration` em `[0, 100]`): dreno de `0,5%/s` parada, `1,5%/s` andando e `3,0%/s` correndo; recuperação gradual de `+20%/s` até `100%` enquanto Teodora estiver sobre uma poça (teste `circlesIntersectXZ` em `src/collisions.cpp`), com partículas azuis de água;
+- Consequência de desidratação (`hydration == 0%`): bloqueio da corrida (`Shift`) por cansaço e perda de `-1` vida a cada `8 s` (`damageCat(true)`) até beber água;
+- HUD: exibição de `AGUA` arredondada com `std::round` para inteiro (`0%`–`100%`) + barra colorida ao lado de `VIDAS`, e avisos `BEBENDO AGUA...` e `DESIDRATADA! BEBA AGUA!`;
+- `--self-test`: novos testes 88–97 validando spawns das poças em 200 seeds, taxas de dreno (1,5%/s e 3,0%/s), recarga (+20%/s limitada a 100%), bloqueio do sprint em 0%, dano de -1 vida exatamente após 8 s e desbloqueio ao beber água.
