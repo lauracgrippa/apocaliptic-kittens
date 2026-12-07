@@ -5,6 +5,7 @@ REM Uso:
 REM   compilar.bat            compila em Debug
 REM   compilar.bat release    compila em Release
 REM   compilar.bat run        compila em Debug e executa o apocaliptic_preview
+REM   compilar.bat pacote     compila em Release e monta bin\pacote (exe + data + shaders, e o .zip)
 setlocal
 
 set "MINGW_BIN=C:\msys64\mingw64\bin"
@@ -12,6 +13,9 @@ set "BUILD_TYPE=Debug"
 set "RUN="
 if /i "%~1"=="release" set "BUILD_TYPE=Release"
 if /i "%~1"=="run" set "RUN=1"
+set "PACOTE="
+if /i "%~1"=="pacote" set "BUILD_TYPE=Release"
+if /i "%~1"=="pacote" set "PACOTE=1"
 
 if not exist "%MINGW_BIN%\g++.exe" (
   echo [ERRO] g++ nao encontrado em %MINGW_BIN%.
@@ -40,6 +44,13 @@ cmake --build "%BUILD_DIR%" -j %NUMBER_OF_PROCESSORS% || (
 
 echo.
 echo Compilado com sucesso: bin\%BUILD_TYPE%\apocaliptic_preview.exe
+
+if defined PACOTE (
+  cmake --build "%BUILD_DIR%" --target pacote || (
+    echo [ERRO] Falha ao montar o pacote.
+    pause & exit /b 1
+  )
+)
 
 if defined RUN (
   cd /d "%~dp0bin\%BUILD_TYPE%"

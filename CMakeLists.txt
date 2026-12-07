@@ -81,14 +81,31 @@ set_target_properties(${PREVIEW_EXECUTABLE_NAME} PROPERTIES CXX_STANDARD 17)
 set_property(DIRECTORY ${PROJECT_SOURCE_DIR} PROPERTY VS_STARTUP_PROJECT ${PREVIEW_EXECUTABLE_NAME})
 
 # Alvos para executar a partir da pasta do executável (os caminhos de
-# data/ são relativos: ../../data). "run" e "run_preview" executam o jogo;
-# "run_main" executa o main do laboratório.
+# data/ do main do laboratório são relativos: ../../data). "run" e
+# "run_preview" executam o jogo; "run_main" executa o main do laboratório.
 add_custom_target(run
     COMMAND ${CMAKE_COMMAND} -E chdir $<TARGET_FILE_DIR:${PREVIEW_EXECUTABLE_NAME}> $<TARGET_FILE:${PREVIEW_EXECUTABLE_NAME}>
     DEPENDS ${PREVIEW_EXECUTABLE_NAME}
     USES_TERMINAL
 )
 add_custom_target(run_preview DEPENDS run)
+
+# "pacote": pasta portatil com o jogo (executavel + data/ + shaders) e um .zip dela, em bin/.
+# O executavel acha data/ e src/ ao lado dele (ver entrarNaRaizDoJogo em src/preview.cpp).
+set(PACOTE_DIR ${PROJECT_SOURCE_DIR}/bin/pacote/ApocalipticKittens)
+set(PACOTE_ZIP ${PROJECT_SOURCE_DIR}/bin/pacote/ApocalipticKittens-${CMAKE_SYSTEM_NAME}.zip)
+add_custom_target(pacote
+    COMMAND ${CMAKE_COMMAND} -E remove_directory ${PACOTE_DIR}
+    COMMAND ${CMAKE_COMMAND} -E remove -f ${PACOTE_ZIP}
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${PACOTE_DIR}/src
+    COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:${PREVIEW_EXECUTABLE_NAME}> ${PACOTE_DIR}/
+    COMMAND ${CMAKE_COMMAND} -E copy_directory ${PROJECT_SOURCE_DIR}/data ${PACOTE_DIR}/data
+    COMMAND ${CMAKE_COMMAND} -E copy ${PROJECT_SOURCE_DIR}/src/preview_vertex.glsl ${PROJECT_SOURCE_DIR}/src/preview_fragment.glsl ${PACOTE_DIR}/src/
+    COMMAND ${CMAKE_COMMAND} -E chdir ${PROJECT_SOURCE_DIR}/bin/pacote ${CMAKE_COMMAND} -E tar cf ${PACOTE_ZIP} --format=zip ApocalipticKittens
+    COMMAND ${CMAKE_COMMAND} -E echo "Pacote: ${PACOTE_DIR} e ${PACOTE_ZIP}"
+    DEPENDS ${PREVIEW_EXECUTABLE_NAME}
+    VERBATIM
+)
 add_custom_target(run_main
     COMMAND ${CMAKE_COMMAND} -E chdir $<TARGET_FILE_DIR:${EXECUTABLE_NAME}> $<TARGET_FILE:${EXECUTABLE_NAME}>
     DEPENDS ${EXECUTABLE_NAME}

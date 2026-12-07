@@ -2,8 +2,10 @@
 
 O alvo padrão em todas as plataformas é o jogo (`apocaliptic_preview`). O
 `main` do código base do laboratório continua compilável como alvo separado.
-O executável deve rodar de dentro da sua pasta (`bin/Debug`, `bin/Release`,
-`bin/Linux` ou `bin/macOS`), pois os caminhos de `data/` são relativos.
+O jogo procura `data/` e os shaders (`src/preview_*.glsl`) ao lado do
+executável ou dois níveis acima dele. Por isso ele roda direto de `bin/Debug`,
+`bin/Release`, `bin/Linux` ou `bin/macOS`, de qualquer diretório atual, mas o
+executável sozinho, sem essas pastas, não abre.
 
 | Plataforma | Compilar o jogo | Compilar e executar o jogo | main do laboratório |
 |---|---|---|---|
@@ -14,6 +16,22 @@ O executável deve rodar de dentro da sua pasta (`bin/Debug`, `bin/Release`,
 
 O jogo também aceita `--self-test` (verificações automáticas, código de saída 0
 quando tudo passa).
+
+## Pacote portátil
+
+Para levar o jogo para outra máquina (ou entregar), gere o pacote: uma pasta
+`bin/pacote/ApocalipticKittens` com o executável, `data/` e os shaders, e um
+`.zip` dela (`ApocalipticKittens-<Sistema>.zip`) ao lado.
+
+| Plataforma | Comando |
+|---|---|
+| Windows | `compilar.bat pacote` (Release) |
+| Linux (Makefile) | `make pacote` |
+| macOS (Makefile) | `make -f Makefile.macOS pacote` |
+| CMake (qualquer) | `cmake --build <pasta de build> --target pacote` |
+
+No Windows o executável já inclui o runtime do MinGW; no Linux e no macOS a
+máquina de destino precisa do GLFW/OpenGL instalados.
 
 # Linux
 
@@ -131,8 +149,9 @@ O executável fica em `bin/macOS`.
 
 Com o MSYS2 instalado em `C:\msys64` e o compilador do ambiente MINGW64
 (`pacman -S mingw-w64-x86_64-gcc`), além do CMake no PATH, basta executar
-`compilar.bat` (Debug), `compilar.bat release` ou `compilar.bat run`
-(compila e executa o jogo). O executável fica em `bin\Debug` ou `bin\Release`.
+`compilar.bat` (Debug), `compilar.bat release`, `compilar.bat run`
+(compila e executa o jogo) ou `compilar.bat pacote` (Release + pacote
+portátil). O executável fica em `bin\Debug` ou `bin\Release`.
 
 ## Windows com VSCode (Visual Studio Code)
 
