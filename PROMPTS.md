@@ -602,3 +602,26 @@ Partes criadas/alteradas por IA:
 - `scripts/separar_partes_glb.py` (novo): separa o modelo CC0 "Cat" (Quaternius) em 7 partes rígidas (`corpo`, `cabeca`, `cauda`, `pata_de`, `pata_dd`, `pata_te`, `pata_td`) pela junta de maior peso de skinning de cada vértice, com a mesma pose, escala e orientação do `converter_glb_obj.py`; grava `data/teodora_<parte>.obj` e os pivôs (posição de cada junta) em `data/teodora_partes.txt`;
 - `data/`: `teodora.obj` substituído pelas 7 partes (mesmos 2448 triângulos; `teodora.mtl` e `teodora.png` mantidos); `data/FONTES.txt` atualizado;
 - `src/preview.cpp`: `loadPivots`, `Render::teodora[7]` e `teodoraPivo`; `Cat::partMatrices` monta a hierarquia raiz → corpo → cabeça, cauda e patas, cada parte girando em torno do pivô da sua junta (`T(pivô) · R · T(−pivô)`): trote em pares diagonais ao andar, respiração e olhar em volta parada, cauda balançando sempre (rápida e eriçada no modo ataque da Aura Chad) e pata dianteira direita levantada na patada; flag `--pose N` para capturas; testes 127–130 no `--self-test`.
+
+## Registro da PR #19 e P4, item 26 (placas dos prédios 43412/43424 e árvores do Campus do Vale) (2026-12-07)
+
+Ferramenta de IA utilizada: Claude Code (Claude Opus 5.5).
+
+Prompts do usuário (knorst):
+- `pode dar push e abrir a PR` (push da `knorst` e abertura da PR #19 com os itens 21 e 27 e a Teodora animada)
+- `anota no prompts e segue com o item 26`
+
+Partes criadas/alteradas por IA:
+- `tools/generate_campus_map.py`:
+  - grava `.obj` e `src/campus_walls.inc` sempre com fim de linha LF (no Windows saía CRLF e mudava todos os arquivos);
+  - `add_sign_panel` aceita a faixa `v0..v1` do atlas;
+  - fonte bitmap 5×7 própria para as placas, sem depender das fontes do sistema;
+  - texturas novas com semente própria, para não alterar as já existentes: `placas_predios.png` (atlas "PREDIO 43412" / "PREDIO 43424"), `campus_casca.png` e `campus_copa.png`;
+  - placas numeradas de 2,4 m × 0,6 m sobre as portas norte e sul dos 4 blocos (`campus_placas.obj`);
+  - 32 árvores low-poly (tronco, 2 galhos e copa em 3 blocos escalonados; `campus_tronco.obj` e `campus_copa.obj`): 4 nos cantos dos corredores externos, com colisão no tronco (4 novos `WallAABB`), e 28 fora da arena, entre o muro e os prédios vizinhos.
+  - Como consequência, `campus_vegetacao.obj` perdeu 4 tufos que caíam sobre as árvores novas. `placa_inf.png` não foi regravada, porque a fonte da Laura (macOS) não existe no Windows.
+- `src/preview.cpp`:
+  - carrega e desenha as 3 malhas e as 3 texturas novas, com materiais `mat::CASCA` e `mat::FOLHAGEM`;
+  - teste 121 estendido às novas malhas;
+  - flag `--olhar ex ey ez fx fy fz` (câmera livre para capturas do cenário).
+- `data/FONTES.txt`: novas texturas e malhas procedurais.

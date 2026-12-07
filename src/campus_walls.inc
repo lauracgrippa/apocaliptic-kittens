@@ -71,3 +71,7 @@
 {-20.550f, -19.050f, -11.250f, -9.750f}, // escombro_oeste_2
 {19.050f, 20.550f, 7.750f, 9.250f}, // escombro_leste_1
 {19.050f, 20.550f, -11.250f, -9.750f}, // escombro_leste_2
+{-19.968f, -19.232f, 18.232f, 18.968f}, // arvore_sudoeste
+{19.232f, 19.968f, 18.232f, 18.968f}, // arvore_sudeste
+{-19.968f, -19.232f, -22.168f, -21.432f}, // arvore_noroeste
+{19.232f, 19.968f, -22.168f, -21.432f}, // arvore_nordeste
