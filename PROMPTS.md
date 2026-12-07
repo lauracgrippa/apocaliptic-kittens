@@ -504,6 +504,19 @@ Partes alteradas por IA em `src/preview.cpp`:
 - Indicador visual do estado da FSM no orbe sobre o Chad (`PATRULHA` âmbar, `PERSEGUICAO` vermelho vivo, `ATAQUE` magenta-vermelho pulsante);
 - `--self-test`: novos testes 110–115 validando estado inicial `PATRULHA` com ≥3 waypoints válidos, ciclo completo de múltiplos waypoints, transições `PATRULHA -> PERSEGUICAO -> ATAQUE -> PATRULHA` e desvio ativo de barricada sem travamento.
 
+## P2, itens 31, 32 e 33 (Colisão dos bancos/caixas, sombra translúcida do drone e balanceamento Chad × Betinha) (2026-12-06)
+
+Ferramenta de IA utilizada: Antigravity (Gemini 4 Neon).
+
+Prompts do usuário (lauracgrippa):
+- Seleção de `Ajustes rápidos de playtest (#31 colisão dos bancos + #32 sombra do drone transparente + #33 balancear ataque nas Betinhas)` baseada nos relatos anteriores de playtest (`Gata consegue cruzar os bancos`, `Sombra do drone muito opaca. Deixar mais transparente o preenchimento da sombra`, `Os Betinhas são atacados muito rapidamente pelos Chads`).
+
+Partes alteradas por IA em `src/preview.cpp`:
+- **#31 (Colisões de móveis e objetos de chão):** ampliado o AABB dos bancos de madeira (`x = ±4,5, z = -2,1`) em `makeWalls()` para `{x - 0,90, x + 0,90, -2,42, -1,78}` cobrindo todo o assento/encosto, e adicionados AABBs sólidos para as 4 caixas laterais no chão (`x = ±8,0, z = -12,0 / -23,5`);
+- **#32 (Sombra/marcador translúcido do drone):** movida a projeção de vigilância do chão de `Drone::draw` para `Drone::drawShadow` no passe translúcido (`Game::drawTranslucent`) com `GL_BLEND`, `glDepthMask(GL_FALSE)` e `uAlpha` reduzido (`0,18` em patrulha / `0,28` ao avistar Teodora), deixando o piso e as poças visíveis por baixo;
+- **#33 (Balanceamento Chad × Betinha):** em `spawnChad`, aumento da distância mínima de spawn dos Chads em relação às Betinhas (priorizando `≥ 7,5 m`, fallback `5,5 m`), carência inicial elevada para `6,5 s`, exigência de linha de visão (`hasLineOfSightXZ`) na detecção inicial de Betinhas com alcance reduzido (`6,8 m` / perda em `8,5 m`), maior prioridade da Teodora para atrair o Chad para longe das Betinhas (`1,15×`) e intervalo de ataque contra Betinhas ampliado para `3,2 s`;
+- `--self-test`: novos testes 116–119 validando colisão sólida nos bancos e caixas laterais, distância de spawn `≥ 5,0 m` entre Chads e Betinhas em 100 seeds, bloqueio de aggro através de barricada sem linha de visão e intervalo de ataque `≥ 3,0 s` contra Betinhas.
+
 ## Correção de near-plane clipping na câmera FPS (visão atrás de paredes/obstáculos) (2026-12-06)
 
 Ferramenta de IA utilizada: Antigravity (Gemini 4 Neon).
@@ -513,5 +526,5 @@ Prompts do usuário (lauracgrippa):
 - `sincronize com o remoto, e aí sim abra uma nova branch para esse fix.`
 
 Partes alteradas por IA em `src/preview.cpp`:
-- Adicionada função `computeFpsCamera(catPos, yaw, walls)` reduzindo o deslocamento frontal do olho FPS de `0,56 m` (que ultrapassava o raio de colisão de `0,35 m` da Teodora em `21 cm`) para `0,12 m` e aplicando `clampCameraToWalls(head, desiredCam, 0.22f, walls)`, mantendo sempre margem superior ao raio do canto do *near plane* (`~0,134 m`) para impedir recorte/visão de raio-X através de paredes, pilares, barricadas e bancos;
-- `--self-test`: adicionado teste 116 validando a folga da câmera FPS em 8 direções (cardeais e diagonais) quando a Teodora está encostada em parede, barricada, pilar e banco.
+- Adicionada função `computeFpsCamera(catPos, yaw, walls)` reduzindo o deslocamento frontal do olho FPS de `0,56 m` (que ultrapassava o raio de colisão de `0,35 m` da Teodora em `21 cm`) para `0,12 m` e aplicando `clampCameraToWalls(head, desiredCam, 0.22f, walls)`, mantendo sempre margem superior ao raio do canto do *near plane* (`~0,134 m`) para impedir recorte/visão de raio-X através de paredes, pilares, barricadas, bancos e caixas;
+- `--self-test`: adicionado teste 120 validando a folga da câmera FPS em 8 direções (cardeais e diagonais) quando a Teodora está encostada em parede, barricada, pilar, banco e caixa lateral.

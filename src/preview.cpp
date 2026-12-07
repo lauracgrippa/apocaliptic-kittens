@@ -419,9 +419,18 @@ struct Drone {
         // height so the Bezier point is the drone's center. Turns reddish while it sees the cat.
         glm::mat4 root=cg::translate(pos)*cg::rotate_y(yaw)*cg::translate({0,-.48f,0});
         r.draw(r.drone,root,spotting?glm::vec3(1.f,.55f,.5f):glm::vec3(1.f),r.droneTex);
-        // Surveillance footprint marker projected on the arena floor directly beneath the drone.
+    }
+    void drawShadow(const Render& r)const{
+        // Translucent surveillance shadow/footprint projected on the floor beneath the drone.
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
+        glDepthMask(GL_FALSE);
         glm::vec3 scanCol=spotting?glm::vec3(1.f,.12f,.08f):glm::vec3(.95f,.72f,.16f);
-        r.ball(glm::mat4(1),{pos.x,.04f,pos.z},{2.55f,.03f,2.55f},scanCol);
+        glUniform1f(r.uAlpha,spotting?.28f:.18f);
+        r.ball(glm::mat4(1),{pos.x,.035f,pos.z},{2.55f,.022f,2.55f},scanCol);
+        glUniform1f(r.uAlpha,1.f);
+        glDepthMask(GL_TRUE);
+        glDisable(GL_BLEND);
     }
 };
 struct Puddle {
@@ -477,7 +486,10 @@ std::vector<WallAABB> makeWalls(){
     };
     for(float z:{6.f,-.5f,-13.f,-22.f})for(float x:{-6.5f,6.5f})
        w.push_back({x-.4f,x+.4f,z-.4f,z+.4f});
-    for(float x:{-4.5f,4.5f})w.push_back({x-.85f,x+.85f,-2.3f,-1.9f});
+    // Solid benches (seat 1.70 x 0.55 + backrest at z=-2.1) and side ground crates (x=+-8.0, z=-12/-23.5).
+    for(float x:{-4.5f,4.5f})w.push_back({x-.90f,x+.90f,-2.42f,-1.78f});
+    for(float x:{-8.0f,8.0f})for(float z:{-12.f,-23.5f})
+       w.push_back({x-.64f,x+.64f,z-.60f,z+.60f});
     return w;
 }
 float walkableMapArea(const std::vector<WallAABB>& walls){
@@ -580,7 +592,21 @@ struct Game {
     std::vector<glm::vec3> avoid=extraAvoid;
     for(const auto& b:betas)if(b.alive())avoid.push_back(b.pos);
     for(const auto& c:chads)if(c.alive())avoid.push_back(c.pos);
+    // Keep Chads well away from Betinhas on spawn so Betinhas are not attacked immediately.
     glm::vec3 a=randomSpawn(.45f,minFromCat,avoid,3.f);
+    for(float betaMin:{7.5f,5.5f}){
+      bool picked=false;
+      for(int attempt=0;attempt<200;attempt++){
+        glm::vec3 cand={-8.6f+17.2f*rand01(),0,-29.f+26.f*rand01()};
+        if(collidesWithMap(cand,.45f,walls))continue;
+        if(glm::distance(cand,cat.pos)<minFromCat)continue;
+        bool ok=true;
+        for(const auto& o:avoid)if(glm::distance(cand,o)<3.f){ok=false;break;}
+        if(ok)for(const auto& b:betas)if(b.alive()&&glm::distance(cand,b.pos)<betaMin){ok=false;break;}
+        if(ok){a=cand;picked=true;break;}
+      }
+      if(picked)break;
+    }
     // Multi-waypoint patrol circuit (4 walkable points around the arena).
     std::vector<glm::vec3> wps={a};
     for(int w=1;w<4;w++){
@@ -605,7 +631,7 @@ struct Game {
     ch.state=ChadState::PATRULHA;
     ch.speed=spd;
     ch.cooldown=graceCooldown;
-    ch.redpillCooldown=std::max(2.0f,graceCooldown-0.5f);
+    ch.redpillCooldown=std::min(3.5f,std::max(2.0f,graceCooldown-0.5f));
     chads.push_back(ch);
     chadsSpawned++;
   }
@@ -688,7 +714,7 @@ struct Game {
     for(int i=0;i<initialChads;i++){
       std::vector<glm::vec3> extra;
       if(i<(int)prevChads.size())extra.push_back(prevChads[i]);
-      spawnChad(extra,9.f,4.0f);
+      spawnChad(extra,9.f,6.5f);
     }
   }
   void healCat(int amount=1){
@@ -863,10 +889,11 @@ struct Game {
     }
     for(auto& b:betas)b.alert=std::max(0.f,b.alert-dt);
     // Chad explicit FSM (PATRULHA -> PERSEGUICAO -> ATAQUE) with multi-waypoint patrol & obstacle avoidance.
-    constexpr float BETA_DETECT_RANGE=9.2f, BETA_LOSE_RANGE=11.0f;
+    constexpr float BETA_DETECT_RANGE=6.8f, BETA_LOSE_RANGE=8.5f;
     constexpr float CAT_DETECT_RANGE=6.5f,  CAT_LOSE_RANGE=9.5f;
     constexpr float MELEE_ENTER_RANGE=1.35f, MELEE_EXIT_RANGE=1.55f;
     constexpr float REDPILL_MIN_RANGE=1.6f, REDPILL_MAX_RANGE=9.5f;
+    constexpr float BETA_ATTACK_COOLDOWN=3.2f;
     auto moveChadToward=[&](Chad& ch,const glm::vec3& goal,float moveSpeed)->bool{
       glm::vec3 delta=goal-ch.pos;delta.y=0.f;
       float dst=glm::length(delta);
@@ -928,13 +955,16 @@ struct Game {
       ch.redpillCooldown=std::max(0.f,ch.redpillCooldown-dt);
       ch.attackPoseTimer=std::max(0.f,ch.attackPoseTimer-dt);
 
-      // 1) Perception: evaluate Betinhas and Teodora with hysteresis to avoid rapid state flicker.
+      // 1) Perception: evaluate Betinhas (requiring line of sight for initial detection) and Teodora with hysteresis.
       float betaRange=(ch.targetBeta>=0)?BETA_LOSE_RANGE:BETA_DETECT_RANGE;
       float bestBetaDist=1e9f;int bestBeta=-1;
       for(size_t k=0;k<betas.size();k++){
         if(!betas[k].alive())continue;
         float dist=glm::length(glm::vec2(ch.pos.x-betas[k].pos.x,ch.pos.z-betas[k].pos.z));
-        if(dist<betaRange && dist<bestBetaDist){bestBetaDist=dist;bestBeta=(int)k;}
+        if(dist>=betaRange || dist>=bestBetaDist)continue;
+        bool alreadyTracking=(ch.targetBeta==(int)k);
+        if(!alreadyTracking && !hasLineOfSightXZ(ch.pos,betas[k].pos,walls))continue;
+        bestBetaDist=dist;bestBeta=(int)k;
       }
       float catRange=ch.targetingCat?CAT_LOSE_RANGE:CAT_DETECT_RANGE;
       float distPlayer=glm::length(glm::vec2(ch.pos.x-cat.pos.x,ch.pos.z-cat.pos.z));
@@ -942,7 +972,7 @@ struct Game {
       bool hasTarget=false;
       glm::vec3 targetPos=ch.pos;
       float distToTarget=1e9f;
-      if(seesCat && (bestBeta<0 || distPlayer<bestBetaDist*.8f)){
+      if(seesCat && (bestBeta<0 || distPlayer<bestBetaDist*1.15f)){
         ch.targetingCat=true;ch.targetBeta=-1;
         hasTarget=true;targetPos=cat.pos;distToTarget=distPlayer;
       }else if(bestBeta>=0){
@@ -1007,7 +1037,7 @@ struct Game {
           if(glm::length(face)>.01f)ch.heading=std::atan2(-face.x,-face.z);
           if(!ch.targetingCat && ch.targetBeta>=0 && betas[ch.targetBeta].alive()){
             if(ch.cooldown<=0.f){
-              ch.cooldown=2.0f;
+              ch.cooldown=BETA_ATTACK_COOLDOWN;
               betas[ch.targetBeta].hp--;betas[ch.targetBeta].alert=1.f;
               burst(betas[ch.targetBeta].pos+glm::vec3(0,1.f,0),{1.f,.16f,.12f});
               if(!betas[ch.targetBeta].alive())enforceChuruLimit();
@@ -1088,6 +1118,7 @@ struct Game {
     for(auto& p:particles)r.ball(glm::mat4(1),p.pos,{.07f,.07f,.07f},p.color);
   }
   void drawTranslucent(const Render& r)const{
+    for(const auto& d:drones)d.drawShadow(r);
     for(auto& ch:chads)ch.drawAura(r,time);
   }
 };
@@ -1618,22 +1649,50 @@ int main(int argc,char**argv){
      for(int i=0;i<60;i++)fsm.update(0.05f,{0,0,0},false,0);
      if(ch.pos.x<=startX+1.5f)return 115; // steered around toward open corridor center (+X)
    }
-   // FPS camera near-plane protection: pushing against wall, barricade, pillar or bench never clips through.
+   // P2 #31 & #33: Solid bench/crate collisions and fairer Chad vs Betinha balance (spacing, LOS, cadence).
+   {
+     auto w=makeWalls();
+     // Benches at x=+-4.5, z=-2.1 (including front/back edges) and side crates at x=+-8.0, z=-12/-23.5 are solid.
+     if(!collidesWithMap({4.5f,0,-2.1f},.35f,w)||!collidesWithMap({-4.5f,0,-1.80f},.35f,w))return 116;
+     if(!collidesWithMap({8.0f,0,-12.f},.35f,w)||!collidesWithMap({-8.0f,0,-23.5f},.35f,w))return 116;
+     glm::vec3 crossBench=slideAgainstWalls({4.5f,0,-1.2f},{0,0,-2.0f},.35f,w);
+     if(crossBench.z<-1.5f)return 116;
+     // Spawn spacing: Phase 1 Chads spawn >= 5.0 m from every Betinha across 100 seeds.
+     for(unsigned int s=1;s<=100;s++){
+       Game sp(s);
+       for(const auto& c:sp.chads)for(const auto& b:sp.betas)
+         if(glm::distance(c.pos,b.pos)<5.0f)return 117;
+     }
+     // Line of sight: a Chad on the opposite side of the barricade (z=-7.93) does NOT aggro a hidden Betinha.
+     Game los(61);los.betas.clear();los.drones.clear();los.cat.pos={0,0,11.5f};
+     los.betas.push_back({{-5.5f,0,-9.5f},3,false,0});
+     los.chads.resize(1);
+     los.chads[0].pos={-5.5f,0,-6.5f};los.chads[0].state=ChadState::PATRULHA;los.chads[0].targetBeta=-1;
+     los.update(0.05f,{0,0,0},false,0);
+     if(los.chads[0].state!=ChadState::PATRULHA||los.chads[0].targetBeta>=0)return 118;
+     // Attack cadence on Betinha is >= 3.0s between hits (fair rescue window).
+     los.betas[0].pos={0,0,-9.2f};los.chads[0].pos={0,0,-10.f};los.chads[0].cooldown=0.f;
+     los.update(0.05f,{0,0,0},false,0);
+     if(los.betas[0].hp!=2||los.chads[0].cooldown<3.0f)return 119;
+   }
+   // FPS camera near-plane protection: pushing against wall, barricade, pillar, bench or crate never clips through.
    {
      auto w=makeWalls();
      glm::vec3 pWall=slideAgainstWalls({9.0f,0,0},{3.f,0,0},.35f,w);
      glm::vec3 pBar =slideAgainstWalls({-5.5f,0,-6.5f},{0,0,-3.f},.35f,w);
      glm::vec3 pPil =slideAgainstWalls({6.5f,0,4.8f},{0,0,3.f},.35f,w);
      glm::vec3 pBen =slideAgainstWalls({4.5f,0,-1.0f},{0,0,-3.f},.35f,w);
+     glm::vec3 pBox =slideAgainstWalls({6.8f,0,-12.f},{3.f,0,0},.35f,w);
      // Test all cardinal/diagonal yaws facing directly into each obstacle (near-plane radius ~0.134m < 0.16m).
      for(float yaw:{0.f,PI*.5f,-PI*.5f,PI,PI*.25f,-PI*.25f,PI*.75f,-PI*.75f}){
-       if(collidesWithMap(computeFpsCamera(pWall,yaw,w),.16f,w))return 116;
-       if(collidesWithMap(computeFpsCamera(pBar,yaw,w),.16f,w))return 116;
-       if(collidesWithMap(computeFpsCamera(pPil,yaw,w),.16f,w))return 116;
-       if(collidesWithMap(computeFpsCamera(pBen,yaw,w),.16f,w))return 116;
+       if(collidesWithMap(computeFpsCamera(pWall,yaw,w),.16f,w))return 120;
+       if(collidesWithMap(computeFpsCamera(pBar,yaw,w),.16f,w))return 120;
+       if(collidesWithMap(computeFpsCamera(pPil,yaw,w),.16f,w))return 120;
+       if(collidesWithMap(computeFpsCamera(pBen,yaw,w),.16f,w))return 120;
+       if(collidesWithMap(computeFpsCamera(pBox,yaw,w),.16f,w))return 120;
      }
    }
-   std::cout<<"OK: colisoes (paredes/entidades/drone/camera-FPS+orbital/redpill), FSM Chads (PATRULHA/PERSEGUICAO/ATAQUE + waypoints + desvio), fases progressivas (R/B/C/Cmax + 1-2 drones), resgates (contato+E), vitoria, Bezier+tangente, escala, hidratacao+pocas+desidratacao, vidas (max 9), churus, fedor (5m), miado sonico, spawns aleatorios, estado entre rodadas e leitura de OBJ (vn/vt).\n";
+   std::cout<<"OK: colisoes (paredes/bancos/caixas/entidades/drone/camera-FPS+orbital/redpill), FSM Chads (PATRULHA/PERSEGUICAO/ATAQUE + waypoints + desvio + LOS Betinha), fases progressivas (R/B/C/Cmax + 1-2 drones), resgates (contato+E), vitoria, Bezier+tangente, escala, hidratacao+pocas+desidratacao, vidas (max 9), churus, fedor (5m), miado sonico, spawns aleatorios, estado entre rodadas e leitura de OBJ (vn/vt).\n";
    return 0;
  }
  if(!glfwInit()){std::cerr<<"GLFW sem suporte a video/driver.\n";return 1;}
