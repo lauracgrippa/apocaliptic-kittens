@@ -1331,6 +1331,13 @@ void capturePPM(const std::string& filename){
  f<<"P6\n"<<Overlay::W<<" "<<Overlay::H<<"\n255\n";
  for(int y=Overlay::H-1;y>=0;y--)f.write(reinterpret_cast<char*>(img.data()+y*Overlay::W*3),Overlay::W*3);
 }
+// Computes the FPS camera eye inside Teodora's collision radius (0.35 m) and clamped away
+// from walls beyond the perspective near-plane corner radius (~0.134 m), preventing X-ray wall clipping.
+glm::vec3 computeFpsCamera(glm::vec3 catPos,float yaw,const std::vector<WallAABB>& walls){
+  glm::vec3 head=catPos+glm::vec3(0,.73f,0);
+  glm::vec3 desiredCam=head+cg::forward(yaw)*.12f;
+  return clampCameraToWalls(head,desiredCam,.22f,walls);
+}
 } // namespace
 
 int main(int argc,char**argv){
@@ -1611,7 +1618,22 @@ int main(int argc,char**argv){
      for(int i=0;i<60;i++)fsm.update(0.05f,{0,0,0},false,0);
      if(ch.pos.x<=startX+1.5f)return 115; // steered around toward open corridor center (+X)
    }
-   std::cout<<"OK: colisoes (paredes/entidades/drone/camera/redpill), FSM Chads (PATRULHA/PERSEGUICAO/ATAQUE + waypoints + desvio), fases progressivas (R/B/C/Cmax + 1-2 drones), resgates (contato+E), vitoria, Bezier+tangente, escala, hidratacao+pocas+desidratacao, vidas (max 9), churus, fedor (5m), miado sonico, spawns aleatorios, estado entre rodadas e leitura de OBJ (vn/vt).\n";
+   // FPS camera near-plane protection: pushing against wall, barricade, pillar or bench never clips through.
+   {
+     auto w=makeWalls();
+     glm::vec3 pWall=slideAgainstWalls({9.0f,0,0},{3.f,0,0},.35f,w);
+     glm::vec3 pBar =slideAgainstWalls({-5.5f,0,-6.5f},{0,0,-3.f},.35f,w);
+     glm::vec3 pPil =slideAgainstWalls({6.5f,0,4.8f},{0,0,3.f},.35f,w);
+     glm::vec3 pBen =slideAgainstWalls({4.5f,0,-1.0f},{0,0,-3.f},.35f,w);
+     // Test all cardinal/diagonal yaws facing directly into each obstacle (near-plane radius ~0.134m < 0.16m).
+     for(float yaw:{0.f,PI*.5f,-PI*.5f,PI,PI*.25f,-PI*.25f,PI*.75f,-PI*.75f}){
+       if(collidesWithMap(computeFpsCamera(pWall,yaw,w),.16f,w))return 116;
+       if(collidesWithMap(computeFpsCamera(pBar,yaw,w),.16f,w))return 116;
+       if(collidesWithMap(computeFpsCamera(pPil,yaw,w),.16f,w))return 116;
+       if(collidesWithMap(computeFpsCamera(pBen,yaw,w),.16f,w))return 116;
+     }
+   }
+   std::cout<<"OK: colisoes (paredes/entidades/drone/camera-FPS+orbital/redpill), FSM Chads (PATRULHA/PERSEGUICAO/ATAQUE + waypoints + desvio), fases progressivas (R/B/C/Cmax + 1-2 drones), resgates (contato+E), vitoria, Bezier+tangente, escala, hidratacao+pocas+desidratacao, vidas (max 9), churus, fedor (5m), miado sonico, spawns aleatorios, estado entre rodadas e leitura de OBJ (vn/vt).\n";
    return 0;
  }
  if(!glfwInit()){std::cerr<<"GLFW sem suporte a video/driver.\n";return 1;}
@@ -1664,7 +1686,7 @@ int main(int argc,char**argv){
      }else if(perto>=0&&!st.game.drones.empty())st.game.cat.pos={st.game.drones[0].pos.x,0,st.game.drones[0].pos.z};
      glm::vec3 camera,focus;
      if(st.fps){
-       camera=st.game.cat.pos+glm::vec3(0,.73f,0)+cg::forward(st.yaw)*.56f;
+       camera=computeFpsCamera(st.game.cat.pos,st.yaw,st.game.walls);
        focus=camera+cg::forward(st.yaw,st.pitch)*6.f;
      }else{
        focus=(perto==3&&!st.game.drones.empty())?st.game.drones[0].pos:st.game.cat.pos+glm::vec3(0,.67f,0);

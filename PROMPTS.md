@@ -503,3 +503,15 @@ Partes alteradas por IA em `src/preview.cpp`:
 - Desvio explícito de obstáculos (`moveChadToward`): quando o progresso na direção do objetivo é bloqueado por barricada/pilar, escolhe a direção tangente livre (preferindo contornar pelo centro do corredor) e mantém o contorno até o caminho à frente desobstruir;
 - Indicador visual do estado da FSM no orbe sobre o Chad (`PATRULHA` âmbar, `PERSEGUICAO` vermelho vivo, `ATAQUE` magenta-vermelho pulsante);
 - `--self-test`: novos testes 110–115 validando estado inicial `PATRULHA` com ≥3 waypoints válidos, ciclo completo de múltiplos waypoints, transições `PATRULHA -> PERSEGUICAO -> ATAQUE -> PATRULHA` e desvio ativo de barricada sem travamento.
+
+## Correção de near-plane clipping na câmera FPS (visão atrás de paredes/obstáculos) (2026-12-06)
+
+Ferramenta de IA utilizada: Antigravity (Gemini 4 Neon).
+
+Prompts do usuário (lauracgrippa):
+- `A gata não consegue ultrapassar os obstáculos (o que está correto), mas o que ela vê no momento em que ela colide com o obstáculo já é a visão atrás além do obstáculo. Por exemplo, se a gata bate numa parede, ela já consegue ver o que está atrás da parede. Você entendeu o que eu quis dizer? Se sim, me dê outro exemplo semelhante ao exemplo que dei.`
+- `sincronize com o remoto, e aí sim abra uma nova branch para esse fix.`
+
+Partes alteradas por IA em `src/preview.cpp`:
+- Adicionada função `computeFpsCamera(catPos, yaw, walls)` reduzindo o deslocamento frontal do olho FPS de `0,56 m` (que ultrapassava o raio de colisão de `0,35 m` da Teodora em `21 cm`) para `0,12 m` e aplicando `clampCameraToWalls(head, desiredCam, 0.22f, walls)`, mantendo sempre margem superior ao raio do canto do *near plane* (`~0,134 m`) para impedir recorte/visão de raio-X através de paredes, pilares, barricadas e bancos;
+- `--self-test`: adicionado teste 116 validando a folga da câmera FPS em 8 direções (cardeais e diagonais) quando a Teodora está encostada em parede, barricada, pilar e banco.
