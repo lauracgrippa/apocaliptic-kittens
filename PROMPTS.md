@@ -456,3 +456,19 @@ Partes alteradas por IA em `src/preview.cpp`:
 - HUD atualizado com contador total de Chads restantes da fase (`remainingChads()`), mensagem inicial dinâmica (`FASE X: SALVE Y BETINHAS!`) e alerta de detecção para qualquer drone ativo (`anyDroneSpotting()`);
 - Nova flag `--phase N` na linha de comando para iniciar diretamente em qualquer fase (útil para testes e demonstração da fase 4 com 2 drones);
 - `--self-test`: novos testes 98–105 validando todas as fórmulas de `F = 1` a `F = 7`, avanço até a fase 4 com 2 drones e spawn controlado de reforço de Chads.
+
+## P2, item 18 (Redpill dos Chads e resgate de Betinha por contato + E) (2026-12-06)
+
+Ferramenta de IA utilizada: Antigravity (Gemini 4 Neon).
+
+Prompts do usuário (lauracgrippa):
+- `pronto para abrir o PR e seguir para o próximo item do P2`
+- Respostas às decisões de design:
+  - Resgate da Betinha (`Teodora × Betinha`): `Resgata ao encostar fisicamente OU apertando E de perto (< 1,9 m)`
+  - Dano do Chad na Betinha (`Chad × Betinha`): `Manter 3 HP com alerta 'BETINHA SOB ATAQUE!' (mais justo no gameplay)`
+
+Partes alteradas por IA em `src/preview.cpp`:
+- `struct Redpill`: projétil 3D em formato de cápsula vermelha/branca giratória lançada pelo Chad contra a Teodora quando dentro do alcance (`1,6 m` a `9,5 m`, cooldown `2,8 s`);
+- Colisões da Redpill conforme o `SPEC.md`: atravessa paredes sem colidir (`Redpill × paredes`), e ao atingir Teodora (teste `spheresIntersect` em `src/collisions.cpp`) causa `-1` vida (`damageCat`), partículas vermelhas e desaparece;
+- `Teodora × Betinha`: contato físico na colisão sólida (`resolveCircleCircleXZ`) resgata imediatamente a Betinha sem entrar nela (atualizando `enforceChuruLimit()`), mantendo também a tecla `E` funcionando de perto (`E / ENCOSTE  RESGATAR` no HUD);
+- `--self-test`: novos testes 106–109 validando resgate por contato físico, disparo de Redpill pelo Chad, passagem livre da Redpill através de parede/barricada e dano de `-1` vida ao atingir Teodora.
