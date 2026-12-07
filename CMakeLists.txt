@@ -80,9 +80,9 @@ target_include_directories(${PREVIEW_EXECUTABLE_NAME} BEFORE PRIVATE ${PROJECT_S
 set_target_properties(${PREVIEW_EXECUTABLE_NAME} PROPERTIES CXX_STANDARD 17)
 set_property(DIRECTORY ${PROJECT_SOURCE_DIR} PROPERTY VS_STARTUP_PROJECT ${PREVIEW_EXECUTABLE_NAME})
 
-# data/ do main do laboratório são relativos: ../../data). "run" e "run_preview" executam o jogo;
-# data/ são relativos: ../../data). "run" e "run_preview" executam o jogo;
-# "run_main" executa o main do laboratório.
+# Alvos para executar a partir da pasta do executável (os caminhos de
+# data/ do main do laboratório são relativos: ../../data). "run" e
+# "run_preview" executam o jogo; "run_main" executa o main do laboratório.
 add_custom_target(run
     COMMAND ${CMAKE_COMMAND} -E chdir $<TARGET_FILE_DIR:${PREVIEW_EXECUTABLE_NAME}> $<TARGET_FILE:${PREVIEW_EXECUTABLE_NAME}>
     DEPENDS ${PREVIEW_EXECUTABLE_NAME}
