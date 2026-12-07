@@ -343,9 +343,20 @@ struct Beta {
         r.ball(glm::mat4(1),pos+glm::vec3(0,2.25f+.1f*std::sin(t*3),0),{.14f,.14f,.14f},beacon);
     }
 };
+// SPEC.md: maquina de estados explicita dos Chads (PATRULHA, PERSEGUICAO, ATAQUE).
+enum class ChadState { PATRULHA, PERSEGUICAO, ATAQUE };
 struct Chad {
-    glm::vec3 pos,origin,patrolA,patrolB;float speed=1.8f,phase=0,heading=0,cooldown=0,redpillCooldown=3.5f;
-    bool towardB=true;int hp=2;bool alive()const{return hp>0;}
+    glm::vec3 pos,origin;
+    std::vector<glm::vec3> waypoints;
+    int waypointIdx=0;
+    ChadState state=ChadState::PATRULHA;
+    int targetBeta=-1;
+    bool targetingCat=false;
+    float speed=1.8f,phase=0,heading=0,cooldown=0,redpillCooldown=3.5f,attackPoseTimer=0.f;
+    float stuckTimer=0.f,avoidTimer=0.f;
+    glm::vec3 avoidDir{1.f,0.f,0.f};
+    int hp=2;
+    bool alive()const{return hp>0;}
     void draw(const Render& r,float t)const{
         if(!alive())return;
         float bob=.045f*std::sin(phase*2.f);
@@ -355,8 +366,13 @@ struct Chad {
         r.draw(r.chadHair,  root, {.25f,.16f,.10f});
         r.draw(r.chadTank,  root, {.18f,.19f,.21f});
         r.draw(r.chadShort, root, {.92f,.93f,.95f});
+        // Floating state beacon: amber=PATRULHA, crimson=PERSEGUICAO, bright pulsing magenta-red=ATAQUE.
+        glm::vec3 beaconCol={1.f,.62f,.18f};
+        float beaconRad=.13f;
+        if(state==ChadState::PERSEGUICAO){beaconCol={1.f,.14f,.10f};beaconRad=.145f;}
+        else if(state==ChadState::ATAQUE){beaconCol={1.f,.05f,.42f};beaconRad=.17f+.025f*std::sin(t*14.f);}
         r.ball(glm::mat4(1),pos+glm::vec3(0,2.95f+.09f*std::sin(t*3),0),
-          {.13f,.13f,.13f},{1.f,.12f,.12f});
+          {beaconRad,beaconRad,beaconRad},beaconCol);
     }
     void drawAura(const Render& r,float t)const{
         if(!alive())return;
@@ -565,13 +581,29 @@ struct Game {
     for(const auto& b:betas)if(b.alive())avoid.push_back(b.pos);
     for(const auto& c:chads)if(c.alive())avoid.push_back(c.pos);
     glm::vec3 a=randomSpawn(.45f,minFromCat,avoid,3.f);
-    glm::vec3 b=a;
-    for(int k=0;k<60;k++){
-      glm::vec3 c=randomSpawn(.45f,0.f,{},0.f,std::max(-29.f,a.z-6.f),std::min(-3.f,a.z+6.f));
-      if(glm::distance(a,c)>2.5f&&glm::distance(a,c)<6.5f){b=c;break;}
+    // Multi-waypoint patrol circuit (4 walkable points around the arena).
+    std::vector<glm::vec3> wps={a};
+    for(int w=1;w<4;w++){
+      glm::vec3 prev=wps.back();
+      glm::vec3 next=prev;
+      bool found=false;
+      for(int k=0;k<80;k++){
+        glm::vec3 cand=randomSpawn(.45f,0.f,wps,2.2f,std::max(-29.f,prev.z-6.5f),std::min(-3.f,prev.z+6.5f));
+        float d=glm::distance(prev,cand);
+        if(d>2.5f&&d<7.0f&&!collidesWithMap(cand,.45f,walls)){next=cand;found=true;break;}
+      }
+      if(!found){
+        glm::vec3 cand=randomSpawn(.45f,0.f,wps,2.0f);
+        if(!collidesWithMap(cand,.45f,walls)&&glm::distance(prev,cand)>1.5f)next=cand;
+      }
+      if(glm::distance(prev,next)>1.0f)wps.push_back(next);
     }
     float spd=std::min(2.4f,1.65f+0.08f*(round-1)+0.05f*(chadsSpawned%3));
-    Chad ch{a,a,a,b,spd};
+    Chad ch;
+    ch.pos=a;ch.origin=a;ch.waypoints=wps;
+    ch.waypointIdx=(wps.size()>1)?1:0;
+    ch.state=ChadState::PATRULHA;
+    ch.speed=spd;
     ch.cooldown=graceCooldown;
     ch.redpillCooldown=std::max(2.0f,graceCooldown-0.5f);
     chads.push_back(ch);
@@ -830,55 +862,176 @@ struct Game {
       }
     }
     for(auto& b:betas)b.alert=std::max(0.f,b.alert-dt);
+    // Chad explicit FSM (PATRULHA -> PERSEGUICAO -> ATAQUE) with multi-waypoint patrol & obstacle avoidance.
+    constexpr float BETA_DETECT_RANGE=9.2f, BETA_LOSE_RANGE=11.0f;
+    constexpr float CAT_DETECT_RANGE=6.5f,  CAT_LOSE_RANGE=9.5f;
+    constexpr float MELEE_ENTER_RANGE=1.35f, MELEE_EXIT_RANGE=1.55f;
+    constexpr float REDPILL_MIN_RANGE=1.6f, REDPILL_MAX_RANGE=9.5f;
+    auto moveChadToward=[&](Chad& ch,const glm::vec3& goal,float moveSpeed)->bool{
+      glm::vec3 delta=goal-ch.pos;delta.y=0.f;
+      float dst=glm::length(delta);
+      if(dst<.001f)return false;
+      glm::vec3 dir=delta/dst;
+      float stepLen=moveSpeed*dt;
+      glm::vec3 old=ch.pos;
+      if(ch.avoidTimer>0.f){
+        ch.avoidTimer=std::max(0.f,ch.avoidTimer-dt);
+        // Keep detouring smoothly along the obstacle until forward path toward target clears.
+        if(collidesWithMap(ch.pos+dir*.65f,.40f,walls))ch.avoidTimer=std::max(ch.avoidTimer,.22f);
+        ch.pos=slideAgainstWalls(ch.pos,ch.avoidDir*stepLen,.40f,walls);
+        float moved=glm::length(glm::vec2(ch.pos.x-old.x,ch.pos.z-old.z));
+        if(moved<stepLen*.20f){
+          // Detour direction hit another wall: flip detour side.
+          ch.avoidDir=-ch.avoidDir;
+          ch.pos=slideAgainstWalls(old,ch.avoidDir*stepLen,.40f,walls);
+          moved=glm::length(glm::vec2(ch.pos.x-old.x,ch.pos.z-old.z));
+        }
+        if(moved>1e-4f){
+          glm::vec3 actual=ch.pos-old;
+          ch.heading=std::atan2(-actual.x,-actual.z);
+          ch.phase+=dt*5.3f;
+          ch.stuckTimer=0.f;
+          return true;
+        }
+        ch.stuckTimer+=dt;
+        return false;
+      }
+      ch.pos=slideAgainstWalls(ch.pos,dir*stepLen,.40f,walls);
+      glm::vec3 actual=ch.pos-old;actual.y=0.f;
+      float forwardProg=glm::dot(actual,dir);
+      if(forwardProg<stepLen*.20f){
+        // Forward progress blocked by a barricade/pillar: choose tangent detour direction.
+        glm::vec3 left{-dir.z,0.f,dir.x};
+        glm::vec3 right{dir.z,0.f,-dir.x};
+        bool leftFree=!collidesWithMap(old+left*.85f,.40f,walls);
+        bool rightFree=!collidesWithMap(old+right*.85f,.40f,walls);
+        if(leftFree&&!rightFree)ch.avoidDir=left;
+        else if(rightFree&&!leftFree)ch.avoidDir=right;
+        else ch.avoidDir=(left.x*(-old.x)>=0.f)?left:right; // steer toward open corridor center
+        ch.avoidTimer=.45f;
+        ch.pos=slideAgainstWalls(old,ch.avoidDir*stepLen,.40f,walls);
+        actual=ch.pos-old;actual.y=0.f;
+      }
+      float moved=glm::length(actual);
+      if(moved>1e-4f){
+        ch.heading=std::atan2(-actual.x,-actual.z);
+        ch.phase+=dt*5.3f;
+        ch.stuckTimer=0.f;
+        return true;
+      }
+      ch.stuckTimer+=dt;
+      return false;
+    };
     for(auto& ch:chads){
       if(!ch.alive())continue;
       ch.cooldown=std::max(0.f,ch.cooldown-dt);
       ch.redpillCooldown=std::max(0.f,ch.redpillCooldown-dt);
-      glm::vec3 target=ch.towardB?ch.patrolB:ch.patrolA;
-      float distanceToTarget=1000.f;
-      bool targetingBeta=false;int targetBeta=-1;
+      ch.attackPoseTimer=std::max(0.f,ch.attackPoseTimer-dt);
+
+      // 1) Perception: evaluate Betinhas and Teodora with hysteresis to avoid rapid state flicker.
+      float betaRange=(ch.targetBeta>=0)?BETA_LOSE_RANGE:BETA_DETECT_RANGE;
+      float bestBetaDist=1e9f;int bestBeta=-1;
       for(size_t k=0;k<betas.size();k++){
         if(!betas[k].alive())continue;
-        float dist=glm::distance(ch.pos,betas[k].pos);
-        if(dist<9.2f && dist<distanceToTarget){distanceToTarget=dist;target=betas[k].pos;targetBeta=(int)k;targetingBeta=true;}
+        float dist=glm::length(glm::vec2(ch.pos.x-betas[k].pos.x,ch.pos.z-betas[k].pos.z));
+        if(dist<betaRange && dist<bestBetaDist){bestBetaDist=dist;bestBeta=(int)k;}
       }
-      float distPlayer=glm::distance(ch.pos,cat.pos);
-      if(distPlayer<6.f && (!targetingBeta || distPlayer<distanceToTarget*.8f)){
-        target=cat.pos;targetingBeta=false;targetBeta=-1;distanceToTarget=distPlayer;
+      float catRange=ch.targetingCat?CAT_LOSE_RANGE:CAT_DETECT_RANGE;
+      float distPlayer=glm::length(glm::vec2(ch.pos.x-cat.pos.x,ch.pos.z-cat.pos.z));
+      bool seesCat=(distPlayer<catRange);
+      bool hasTarget=false;
+      glm::vec3 targetPos=ch.pos;
+      float distToTarget=1e9f;
+      if(seesCat && (bestBeta<0 || distPlayer<bestBetaDist*.8f)){
+        ch.targetingCat=true;ch.targetBeta=-1;
+        hasTarget=true;targetPos=cat.pos;distToTarget=distPlayer;
+      }else if(bestBeta>=0){
+        ch.targetingCat=false;ch.targetBeta=bestBeta;
+        hasTarget=true;targetPos=betas[bestBeta].pos;distToTarget=bestBetaDist;
+      }else{
+        ch.targetingCat=false;ch.targetBeta=-1;
       }
-      glm::vec3 delta=target-ch.pos;delta.y=0;
-      float dst=glm::length(delta);
-      if(!targetingBeta && targetBeta<0 && dst<.23f && distPlayer>6.f){
-        ch.towardB=!ch.towardB;target=ch.towardB?ch.patrolB:ch.patrolA;
-        delta=target-ch.pos;delta.y=0;dst=glm::length(delta);
-      }
-      if(dst>1.20f){
-        glm::vec3 direction=delta/dst;
-        glm::vec3 old=ch.pos;
-        ch.pos=slideAgainstWalls(ch.pos,direction*ch.speed*dt,.40f,walls);
-        // If trapped at a barricade, move laterally to avoid permanent blocking.
-        if(glm::distance(ch.pos,old)<.0002f){
-           glm::vec3 aside{-direction.z,0,direction.x};
-           ch.pos=slideAgainstWalls(ch.pos,aside*ch.speed*dt,.40f,walls);
+
+      // 2) Explicit FSM transitions: PATRULHA <-> PERSEGUICAO <-> ATAQUE.
+      if(!hasTarget){
+        if(ch.state!=ChadState::PATRULHA){
+          ch.state=ChadState::PATRULHA;
+          ch.attackPoseTimer=0.f;
+          // Resume patrol from the nearest waypoint.
+          if(!ch.waypoints.empty()){
+            int nearest=0;float bestD=1e9f;
+            for(size_t w=0;w<ch.waypoints.size();w++){
+              float d=glm::distance(ch.pos,ch.waypoints[w]);
+              if(d<bestD){bestD=d;nearest=(int)w;}
+            }
+            ch.waypointIdx=nearest;
+          }
         }
-        ch.heading=std::atan2(-direction.x,-direction.z);ch.phase+=dt*5.3f;
-      }else if(ch.cooldown<=0){
-        ch.cooldown=2.0f;
-        if(targetingBeta && targetBeta>=0 && betas[targetBeta].alive()){
-          betas[targetBeta].hp--;betas[targetBeta].alert=1.f;
-          burst(betas[targetBeta].pos+glm::vec3(0,1.f,0),{1.f,.16f,.12f});
-          if(!betas[targetBeta].alive())enforceChuruLimit();
-        } else if(circlesIntersectXZ(ch.pos,1.15f,cat.pos,.35f)){damageCat();}
-      }
-      // Chad ranged attack: launches a Redpill toward Teodora (never collides with walls per SPEC).
-      if(!targetingBeta && distPlayer>1.6f && distPlayer<9.5f && ch.redpillCooldown<=0.f){
-        glm::vec3 origin=ch.pos+glm::vec3(0,1.35f,0);
-        glm::vec3 aim=(cat.pos+glm::vec3(0,.45f,0))-origin;
-        if(glm::length(aim)>.01f){
-          redpills.push_back({origin,glm::normalize(aim)*9.5f,2.6f,0.f});
-          ch.redpillCooldown=2.8f;
+      }else{
+        float meleeThresh=(ch.state==ChadState::ATAQUE)?MELEE_EXIT_RANGE:MELEE_ENTER_RANGE;
+        bool canRedpill=ch.targetingCat && distToTarget>REDPILL_MIN_RANGE && distToTarget<=REDPILL_MAX_RANGE && ch.redpillCooldown<=0.f;
+        bool inAttackRange=(distToTarget<=meleeThresh) || canRedpill || (ch.state==ChadState::ATAQUE && ch.attackPoseTimer>0.f);
+        switch(ch.state){
+          case ChadState::PATRULHA:
+            ch.state=inAttackRange?ChadState::ATAQUE:ChadState::PERSEGUICAO;
+            break;
+          case ChadState::PERSEGUICAO:
+            if(inAttackRange)ch.state=ChadState::ATAQUE;
+            break;
+          case ChadState::ATAQUE:
+            if(!inAttackRange)ch.state=ChadState::PERSEGUICAO;
+            break;
         }
       }
+
+      // 3) Explicit FSM state execution.
+      switch(ch.state){
+        case ChadState::PATRULHA:
+          if(!ch.waypoints.empty()){
+            ch.waypointIdx=ch.waypointIdx%(int)ch.waypoints.size();
+            glm::vec3 wp=ch.waypoints[ch.waypointIdx];
+            float wpDist=glm::length(glm::vec2(wp.x-ch.pos.x,wp.z-ch.pos.z));
+            if(wpDist<.45f || ch.stuckTimer>2.2f){
+              ch.waypointIdx=(ch.waypointIdx+1)%(int)ch.waypoints.size();
+              ch.stuckTimer=0.f;ch.avoidTimer=0.f;
+              wp=ch.waypoints[ch.waypointIdx];
+            }
+            moveChadToward(ch,wp,ch.speed*.85f);
+          }
+          break;
+        case ChadState::PERSEGUICAO:
+          moveChadToward(ch,targetPos,ch.speed);
+          break;
+        case ChadState::ATAQUE: {
+          glm::vec3 face=targetPos-ch.pos;face.y=0.f;
+          if(glm::length(face)>.01f)ch.heading=std::atan2(-face.x,-face.z);
+          if(!ch.targetingCat && ch.targetBeta>=0 && betas[ch.targetBeta].alive()){
+            if(ch.cooldown<=0.f){
+              ch.cooldown=2.0f;
+              betas[ch.targetBeta].hp--;betas[ch.targetBeta].alert=1.f;
+              burst(betas[ch.targetBeta].pos+glm::vec3(0,1.f,0),{1.f,.16f,.12f});
+              if(!betas[ch.targetBeta].alive())enforceChuruLimit();
+            }
+          }else if(ch.targetingCat){
+            if(distToTarget<=MELEE_EXIT_RANGE){
+              if(ch.cooldown<=0.f && circlesIntersectXZ(ch.pos,1.15f,cat.pos,.35f)){
+                ch.cooldown=2.0f;
+                damageCat();
+              }
+            }else if(distToTarget>REDPILL_MIN_RANGE && distToTarget<=REDPILL_MAX_RANGE && ch.redpillCooldown<=0.f){
+              glm::vec3 origin=ch.pos+glm::vec3(0,1.35f,0);
+              glm::vec3 aim=(cat.pos+glm::vec3(0,.45f,0))-origin;
+              if(glm::length(aim)>.01f){
+                redpills.push_back({origin,glm::normalize(aim)*9.5f,2.6f,0.f});
+                ch.redpillCooldown=2.8f;
+                ch.attackPoseTimer=.25f;
+              }
+            }
+          }
+          break;
+        }
+      }
+
       // Keep Chads from overlapping Teodora or Betinhas.
       bool hitCat=false;
       glm::vec3 pushedC=resolveCircleCircleXZ(ch.pos,.48f,cat.pos,.35f,&hitCat);
@@ -1413,7 +1566,52 @@ int main(int argc,char**argv){
      rp.update(0.05f,{0,0,0},false,0);
      if(rp.life!=8||!rp.redpills.empty()||rp.damageVisual<=0.f)return 109;
    }
-   std::cout<<"OK: colisoes (paredes/entidades/drone/camera/redpill), fases progressivas (R/B/C/Cmax + 1-2 drones), resgates (contato+E), vitoria, Bezier+tangente, escala, hidratacao+pocas+desidratacao, vidas (max 9), churus, fedor (5m), miado sonico, spawns aleatorios, estado entre rodadas e leitura de OBJ (vn/vt).\n";
+   // P2 #20: Explicit Chad FSM (PATRULHA -> PERSEGUICAO -> ATAQUE), multi-waypoint patrol and obstacle avoidance.
+   {
+     Game fsm(55);
+     // Every spawned Chad starts in PATRULHA with >= 3 valid walkable waypoints.
+     for(const auto& ch:fsm.chads){
+       if(ch.state!=ChadState::PATRULHA||ch.waypoints.size()<3)return 110;
+       for(const auto& wp:ch.waypoints)if(collidesWithMap(wp,.45f,fsm.walls))return 110;
+     }
+     // Multi-waypoint patrol cycles through 3 distinct waypoints without targets nearby.
+     fsm.betas.clear();fsm.drones.clear();fsm.cat.pos={0,0,11.5f};
+     fsm.chads.resize(1);
+     auto& ch=fsm.chads[0];
+     ch.pos={0,0,-15.f};ch.waypoints={{0,0,-15.f},{3.f,0,-15.f},{3.f,0,-11.f}};
+     ch.waypointIdx=1;ch.state=ChadState::PATRULHA;ch.speed=2.5f;
+     bool visitedWp2=false,wrappedToWp0=false;
+     for(int i=0;i<120;i++){
+       fsm.update(0.05f,{0,0,0},false,0);
+       if(ch.state!=ChadState::PATRULHA)return 111;
+       if(ch.waypointIdx==2)visitedWp2=true;
+       if(visitedWp2&&ch.waypointIdx==0){wrappedToWp0=true;break;}
+     }
+     if(!visitedWp2||!wrappedToWp0)return 111;
+     // Detecting Teodora transitions PATRULHA -> PERSEGUICAO (while Redpill is on cooldown).
+     ch.pos={0,0,-10.f};ch.redpillCooldown=5.f;ch.cooldown=5.f;
+     fsm.cat.pos={0,0,-5.5f};
+     fsm.update(0.05f,{0,0,0},false,0);
+     if(ch.state!=ChadState::PERSEGUICAO||!ch.targetingCat)return 112;
+     // Reaching melee range of a Betinha transitions PERSEGUICAO -> ATAQUE and deals damage.
+     fsm.cat.pos={0,0,11.5f};
+     fsm.betas.push_back({{0,0,-9.2f},3,false,0});
+     ch.pos={0,0,-10.f};ch.cooldown=0.f;ch.targetingCat=false;ch.targetBeta=-1;
+     fsm.update(0.05f,{0,0,0},false,0);
+     if(ch.state!=ChadState::ATAQUE||fsm.betas[0].hp!=2)return 113;
+     // Losing target transitions ATAQUE -> PATRULHA cleanly.
+     fsm.betas[0].saved=true;
+     fsm.update(0.05f,{0,0,0},false,0);
+     if(ch.state!=ChadState::PATRULHA)return 114;
+     // Obstacle avoidance: chasing past the barricade at z=-7.93 (x in [-8.9, -2.8]) steers around instead of getting stuck.
+     fsm.betas.clear();
+     ch.pos={-5.5f,0,-6.5f};ch.redpillCooldown=99.f;ch.cooldown=99.f;ch.avoidTimer=0.f;ch.stuckTimer=0.f;
+     fsm.cat.pos={-5.5f,0,-10.5f};
+     float startX=ch.pos.x;
+     for(int i=0;i<60;i++)fsm.update(0.05f,{0,0,0},false,0);
+     if(ch.pos.x<=startX+1.5f)return 115; // steered around toward open corridor center (+X)
+   }
+   std::cout<<"OK: colisoes (paredes/entidades/drone/camera/redpill), FSM Chads (PATRULHA/PERSEGUICAO/ATAQUE + waypoints + desvio), fases progressivas (R/B/C/Cmax + 1-2 drones), resgates (contato+E), vitoria, Bezier+tangente, escala, hidratacao+pocas+desidratacao, vidas (max 9), churus, fedor (5m), miado sonico, spawns aleatorios, estado entre rodadas e leitura de OBJ (vn/vt).\n";
    return 0;
  }
  if(!glfwInit()){std::cerr<<"GLFW sem suporte a video/driver.\n";return 1;}
