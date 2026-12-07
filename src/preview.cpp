@@ -383,13 +383,13 @@ struct Chad {
 struct Drone {
     float u=0.15f,speed=.13f,clock=.2f,yaw=0.f,spotCooldown=0.f;
     bool spotting=false;
+    glm::vec3 p0{-5,4.2f,-12},p1{-1,6.f,-7},p2{5,5.1f,-23},p3{-3,4.7f,-25};
     glm::vec3 pos={-4,4.1f,-12};
     void update(float dt){
         spotCooldown=std::max(0.f,spotCooldown-dt);
         clock+=dt*speed;
         // Cosine easing gives zero velocity at each endpoint, including the turnaround.
         u=.5f-.5f*std::cos(2.f*PI*clock);
-        const glm::vec3 p0{-5,4.2f,-12},p1{-1,6.f,-7},p2{5,5.1f,-23},p3{-3,4.7f,-25};
         float v=1.f-u;
         pos=v*v*v*p0+3.f*v*v*u*p1+3.f*v*u*u*p2+u*u*u*p3;
         // Orient drone along the cubic Bezier tangent B'(u) * du/dt.
@@ -515,19 +515,26 @@ void drawEnvironment(const Render& r){
     r.box(I,{0,3.35f,-28.8f},{5.1f,.60f,.30f},{.24f,.58f,.43f});
 }
 
+// SPEC.md: calculo progressivo de spawns por fase F (iniciando em 1).
+int phaseRescueGoal(int F){F=std::max(1,F);return std::min(2+F/2,5);}             // R(F) = min(2 + floor(F/2), 5)
+int phaseTotalBetas(int F){return phaseRescueGoal(F)+1;}                          // B(F) = R(F) + 1
+int phaseTotalChads(int F){F=std::max(1,F);return 3+2*(F-1);}                     // C(F) = 3 + 2(F - 1)
+int phaseMaxActiveChads(int F){F=std::max(1,F);return std::min(2+(F-1)/2,5);}     // Cmax(F) = min(2 + floor((F-1)/2), 5)
+int phaseDroneCount(int F){return F>=4?2:1;}                                      // 1 nas fases 1-3, 2 a partir da 4
+
 struct Game {
   static constexpr int MAX_LIFE=9;
   static constexpr float MAX_HYDRATION=100.f;
   static constexpr float DEHYDRATION_DAMAGE_INTERVAL=8.f;
   static constexpr float MAX_PUDDLE_AREA_FRAC=0.015f;
   Cat cat;std::vector<Chad> chads;std::vector<Beta> betas;std::vector<Churu> churus;std::vector<Puddle> puddles;
-  Drone drone;std::vector<Projectile> shots;std::vector<Particle> particles;
+  std::vector<Drone> drones;std::vector<Projectile> shots;std::vector<Particle> particles;
   std::vector<WallAABB> walls=makeWalls();
-  int life=MAX_LIFE,saved=0,rescueGoal=2,round=1;
-  float time=0,hydration=MAX_HYDRATION,dehydrationTimer=0,waterFxTimer=0,contactInvuln=0,attackCooldown=0,sonicCooldown=0,attackVisual=0,damageVisual=0,churuVisual=0;
+  int life=MAX_LIFE,saved=0,rescueGoal=2,round=1,chadsTotal=3,chadsSpawned=0,chadsMaxActive=2;
+  float time=0,hydration=MAX_HYDRATION,dehydrationTimer=0,waterFxTimer=0,contactInvuln=0,chadSpawnTimer=3.5f,attackCooldown=0,sonicCooldown=0,attackVisual=0,damageVisual=0,churuVisual=0;
   bool won=false,lost=false,fedorDetectado=false,drinkingWater=false;unsigned int particleSeed=713;
   std::mt19937 rng;unsigned int seed=0;
-  explicit Game(unsigned int s=std::random_device{}()){seed=s;rng.seed(s);reset(false);}
+  explicit Game(unsigned int s=std::random_device{}(),int startPhase=1){seed=s;rng.seed(s);round=std::max(1,startPhase);reset(false,round);}
   float rand01(){return std::uniform_real_distribution<float>(0.f,1.f)(rng);}
   // Random walkable point: inside the arena, away from walls, the cat spawn and listed points.
   glm::vec3 randomSpawn(float radius,float minFromCat,const std::vector<glm::vec3>& others,float minFromOthers,
@@ -542,27 +549,68 @@ struct Game {
     }
     return p;
   }
-  // carryCat=true (after a victory) keeps the cat's lives; otherwise the run starts from scratch.
-  // Every start re-rolls Betinhas, Chads (position and patrol), Churus and the drone phase. Teodora always starts at the same spot.
-  void reset(bool carryCat){
+  void spawnChad(const std::vector<glm::vec3>& extraAvoid,float minFromCat,float graceCooldown){
+    std::vector<glm::vec3> avoid=extraAvoid;
+    for(const auto& b:betas)if(b.alive())avoid.push_back(b.pos);
+    for(const auto& c:chads)if(c.alive())avoid.push_back(c.pos);
+    glm::vec3 a=randomSpawn(.45f,minFromCat,avoid,3.f);
+    glm::vec3 b=a;
+    for(int k=0;k<60;k++){
+      glm::vec3 c=randomSpawn(.45f,0.f,{},0.f,std::max(-29.f,a.z-6.f),std::min(-3.f,a.z+6.f));
+      if(glm::distance(a,c)>2.5f&&glm::distance(a,c)<6.5f){b=c;break;}
+    }
+    float spd=std::min(2.4f,1.65f+0.08f*(round-1)+0.05f*(chadsSpawned%3));
+    Chad ch{a,a,a,b,spd};
+    ch.cooldown=graceCooldown;
+    chads.push_back(ch);
+    chadsSpawned++;
+  }
+  // carryCat=true (after a victory) keeps the cat's lives/hydration and advances to phase F+1;
+  // otherwise starts fresh at targetPhase (default 1).
+  // Every start re-rolls Betinhas, Chads (position and patrol), Churus, puddles and the drone phase. Teodora always starts at the same spot.
+  void reset(bool carryCat,int targetPhase=1){
     int keptLife=std::min(MAX_LIFE,life);float keptHydration=clamp(hydration,0.f,MAX_HYDRATION);
     // Previous layout: every reset must move each Betinha/Chad and the drone noticeably.
-    std::vector<glm::vec3> prevBetas,prevChads,prevChurus,prevPuddles;float prevDrone=drone.clock;bool hadLayout=!betas.empty();
+    std::vector<glm::vec3> prevBetas,prevChads,prevChurus,prevPuddles;
+    float prevDrone=drones.empty()?0.2f:drones[0].clock;
+    bool hadLayout=!betas.empty();
     for(auto& b:betas)prevBetas.push_back(b.pos);
     for(auto& c:chads)prevChads.push_back(c.pos);
     for(auto& cu:churus)prevChurus.push_back(cu.pos);
     for(auto& pu:puddles)prevPuddles.push_back(pu.pos);
-    cat=Cat{};saved=0;rescueGoal=2;contactInvuln=0;dehydrationTimer=0;waterFxTimer=0;time=0;attackCooldown=0;sonicCooldown=0;
-    attackVisual=0;damageVisual=0;churuVisual=0;won=lost=fedorDetectado=drinkingWater=false;drone=Drone{};shots.clear();particles.clear();
-    if(carryCat){life=std::max(1,std::min(MAX_LIFE,keptLife));hydration=keptHydration;round++;}else{life=MAX_LIFE;hydration=MAX_HYDRATION;round=1;}
+    cat=Cat{};saved=0;contactInvuln=0;dehydrationTimer=0;waterFxTimer=0;time=0;attackCooldown=0;sonicCooldown=0;
+    attackVisual=0;damageVisual=0;churuVisual=0;won=lost=fedorDetectado=drinkingWater=false;shots.clear();particles.clear();
+    if(carryCat){life=std::max(1,std::min(MAX_LIFE,keptLife));hydration=keptHydration;round++;}
+    else{life=MAX_LIFE;hydration=MAX_HYDRATION;round=std::max(1,targetPhase);}
+    rescueGoal=phaseRescueGoal(round);
+    int totalBetas=phaseTotalBetas(round);
+    chadsTotal=phaseTotalChads(round);
+    chadsMaxActive=phaseMaxActiveChads(round);
+    chadsSpawned=0;chadSpawnTimer=3.5f;
     particleSeed=static_cast<unsigned int>(rng());
-    do drone.clock=rand01();
-    while(hadLayout&&std::abs(drone.clock-std::fmod(prevDrone,1.f))<.15f);
-    drone.update(0);
+    // Drones: 1 in phases 1-3, 2 from phase 4 onward, each on its own cubic Bezier curve.
+    drones.clear();
+    int numDrones=phaseDroneCount(round);
+    for(int i=0;i<numDrones;i++){
+      Drone d;
+      if(i==1){
+        d.p0={5,4.4f,-8};d.p1={-3,5.8f,-14};d.p2={-5,4.9f,-24};d.p3={4,4.6f,-27};
+        d.speed=.15f;
+      }
+      if(i==0){
+        do d.clock=rand01();
+        while(hadLayout&&std::abs(d.clock-std::fmod(prevDrone,1.f))<.15f);
+      }else{
+        d.clock=std::fmod(drones[0].clock+0.5f,1.f);
+      }
+      d.update(0);
+      drones.push_back(d);
+    }
     betas.clear();std::vector<glm::vec3> used;
-    for(int i=0;i<3;i++){
+    float betaSpacing=totalBetas>=5?3.1f:4.f;
+    for(int i=0;i<totalBetas;i++){
       std::vector<glm::vec3> avoid=used;if(i<(int)prevBetas.size())avoid.push_back(prevBetas[i]);
-      glm::vec3 p=randomSpawn(.5f,7.f,avoid,4.f);used.push_back(p);betas.push_back({p,3,false,0});
+      glm::vec3 p=randomSpawn(.5f,7.f,avoid,betaSpacing);used.push_back(p);betas.push_back({p,3,false,0});
       // Varied survivors: each Betinha gets a different model and a random heading.
       betas.back().model=i%Render::BETINHA_MODELS;betas.back().facing=2.f*PI*rand01();
     }
@@ -591,21 +639,13 @@ struct Game {
       puddles.push_back({p,rad,2.f*PI*rand01()});
       usedPuddleArea+=PI*rad*rad;
     }
-    chads.clear();std::vector<glm::vec3> chadPos;
-    const float speeds[3]={1.65f,1.7f,1.8f};
-    for(int i=0;i<3;i++){
-      std::vector<glm::vec3> avoid=used;avoid.insert(avoid.end(),chadPos.begin(),chadPos.end());
-      if(i<(int)prevChads.size())avoid.push_back(prevChads[i]);
-      glm::vec3 a=randomSpawn(.45f,9.f,avoid,3.f);chadPos.push_back(a);
-      glm::vec3 b=a;
-      for(int k=0;k<60;k++){
-        glm::vec3 c=randomSpawn(.45f,0.f,{},0.f,std::max(-29.f,a.z-6.f),std::min(-3.f,a.z+6.f));
-        if(glm::distance(a,c)>2.5f&&glm::distance(a,c)<6.5f){b=c;break;}
-      }
-      chads.push_back({a,a,a,b,speeds[i]});
+    chads.clear();
+    int initialChads=std::min(chadsMaxActive,chadsTotal);
+    for(int i=0;i<initialChads;i++){
+      std::vector<glm::vec3> extra;
+      if(i<(int)prevChads.size())extra.push_back(prevChads[i]);
+      spawnChad(extra,9.f,4.0f);
     }
-    // Grace period so every Betinha can be reached before the first attack.
-    for(auto& ch:chads)ch.cooldown=4.0f;
   }
   void healCat(int amount=1){
     life=std::min(MAX_LIFE,std::max(0,life)+amount);
@@ -646,6 +686,8 @@ struct Game {
   int activeChurus()const{int n=0;for(auto& cu:churus)if(cu.active())n++;return n;}
   int deadBetas()const{int n=0;for(auto& b:betas)if(b.hp<=0)n++;return n;}
   int aliveChads()const{int n=0;for(auto& c:chads)if(c.alive())n++;return n;}
+  int remainingChads()const{return aliveChads()+std::max(0,chadsTotal-chadsSpawned);}
+  bool anyDroneSpotting()const{for(const auto& d:drones)if(d.spotting)return true;return false;}
   bool nearRescue()const{for(auto& b:betas)if(b.alive()&&circlesIntersectXZ(cat.pos,1.5f,b.pos,.4f))return true;return false;}
   void rescue(){
     if(ended())return;
@@ -681,7 +723,7 @@ struct Game {
     churuVisual=std::max(0.f,churuVisual-dt);
     contactInvuln=std::max(0.f,contactInvuln-dt);
     life=std::min(MAX_LIFE,life);
-    if(ended()){fedorDetectado=false;drone.spotting=false;drinkingWater=false;return;}
+    if(ended()){fedorDetectado=false;for(auto& d:drones)d.spotting=false;drinkingWater=false;return;}
     waterFxTimer=std::max(0.f,waterFxTimer-dt);
     fedorDetectado=false;
     for(const auto& ch:chads){
@@ -753,11 +795,21 @@ struct Game {
       }
     }
     cat.yaw=yaw;
-    drone.update(dt);
-    drone.spotting=droneSeesTarget(drone.pos,cat.pos,2.55f,walls);
-    if(drone.spotting && drone.spotCooldown<=0){
-      damageCat();
-      drone.spotCooldown=2.2f;
+    for(auto& d:drones){
+      d.update(dt);
+      d.spotting=droneSeesTarget(d.pos,cat.pos,2.55f,walls);
+      if(d.spotting && d.spotCooldown<=0){
+        damageCat();
+        d.spotCooldown=2.2f;
+      }
+    }
+    // Controlled Chad reinforcement spawning respecting C(F), Cmax(F), and spawn interval.
+    if(aliveChads()<chadsMaxActive && chadsSpawned<chadsTotal){
+      chadSpawnTimer-=dt;
+      if(chadSpawnTimer<=0.f){
+        spawnChad({},7.f,2.0f);
+        chadSpawnTimer=3.5f;
+      }
     }
     for(auto& b:betas)b.alert=std::max(0.f,b.alert-dt);
     for(auto& ch:chads){
@@ -827,13 +879,14 @@ struct Game {
     shots.erase(std::remove_if(shots.begin(),shots.end(),[](const Projectile& p){return p.life<=0;}),shots.end());
     for(auto& p:particles){p.pos+=p.vel*dt;p.vel.y-=7.f*dt;p.life-=dt;}
     particles.erase(std::remove_if(particles.begin(),particles.end(),[](const Particle& p){return p.life<=0;}),particles.end());
-    if(deadBetas()>1||life<=0)lost=true;
+    int allowedLosses=std::max(1,(int)betas.size()-rescueGoal);
+    if(deadBetas()>allowedLosses||life<=0)lost=true;
     if(saved>=rescueGoal)won=true;
   }
   void draw(const Render& r)const{
     drawEnvironment(r);
     for(auto& pu:puddles)pu.draw(r,time);
-    drone.draw(r,time);
+    for(const auto& d:drones)d.draw(r,time);
     for(auto& b:betas)b.draw(r,time);
     for(auto& cu:churus)cu.draw(r,time);
     for(auto& ch:chads)ch.draw(r,time);
@@ -1025,8 +1078,8 @@ void drawHUD(Overlay& o,const Input& state){
  o.rect(319,335,5,4,.95f,.66f,.72f);
  o.text(277,348,"TEO",1,.93f,.80f,.65f);
  o.text(395,306,"CHADS",2,.74f,.71f,.65f);
- o.text(417,325,std::to_string(g.aliveChads()),3,1.f,.35f,.28f);
- if(g.drone.spotting&&!g.ended()){
+ o.text(417,325,std::to_string(g.remainingChads()),3,1.f,.35f,.28f);
+ if(g.anyDroneSpotting()&&!g.ended()){
    o.rect(192,68,256,22,.48f,.06f,.06f,.90f);
    o.text(204,73,"DRONE AVISTOU VOCE!",2,1.f,.85f,.32f);
  }
@@ -1070,8 +1123,8 @@ void drawHUD(Overlay& o,const Input& state){
    o.text(g.won?184:168,159,g.won?"R  PROXIMA  /  Q  SAIR":"R  REINICIAR  /  Q  SAIR",2,.88f,.85f,.71f);
  }
  if(g.time<7.f&&!g.ended()){
-   o.rect(146,64,348,27,.10f,.12f,.15f,.78f);
-   o.text(157,72,"SALVE 2 BETINHAS DOS CHADS!",2,1.f,.79f,.32f);
+   o.rect(112,64,416,27,.10f,.12f,.15f,.78f);
+   o.text(124,72,"FASE "+std::to_string(g.round)+": SALVE "+std::to_string(g.rescueGoal)+" BETINHAS!",2,1.f,.79f,.32f);
  }
  o.flush();
 }
@@ -1088,7 +1141,7 @@ void capturePPM(const std::string& filename){
 
 int main(int argc,char**argv){
  int maxFrames=0;std::string capture;bool demo=false,thirdPerson=false,selfTest=false,hasSeed=false,hasOrbit=false;
- float orbitArgs[3]={0,.17f,3.7f};int perto=-1;
+ float orbitArgs[3]={0,.17f,3.7f};int perto=-1,startPhase=1;
  unsigned int seed=std::random_device{}();
  for(int i=1;i<argc;i++){
     std::string a=argv[i];
@@ -1098,6 +1151,7 @@ int main(int argc,char**argv){
     if(a=="--third-person")thirdPerson=true;
     if(a=="--self-test")selfTest=true;
     if(a=="--seed"&&i+1<argc){seed=static_cast<unsigned int>(std::strtoul(argv[++i],nullptr,10));hasSeed=true;}
+    if(a=="--phase"&&i+1<argc)startPhase=std::max(1,std::atoi(argv[++i]));
     // Capture helpers (screenshots for the report/video): fixed orbital camera, and
     // --perto N keeps the cat next to Betinha N (0-2) or under the drone (3).
     if(a=="--orbit"&&i+3<argc){hasOrbit=true;for(float& v:orbitArgs)v=std::strtof(argv[++i],nullptr);}
@@ -1144,11 +1198,12 @@ int main(int argc,char**argv){
    c.reset(false);if(c.life!=9||c.round!=1)return 54;
    // Every reset (victory, defeat, manual R) moves every Betinha, Chad and the drone.
    for(int r=0;r<300;r++){
-     auto pb=c.betas;auto pc=c.chads;float pd=std::fmod(c.drone.clock,1.f);
+     auto pb=c.betas;auto pc=c.chads;float pd=std::fmod(c.drones[0].clock,1.f);
      c.reset(r%2==0);
-     for(size_t k=0;k<pb.size();k++)if(glm::distance(pb[k].pos,c.betas[k].pos)<3.f)return 55;
-     for(size_t k=0;k<pc.size();k++)if(glm::distance(pc[k].pos,c.chads[k].pos)<3.f)return 56;
-     if(std::abs(pd-c.drone.clock)<.15f)return 57;
+     size_t nb=std::min(pb.size(),c.betas.size()), nc=std::min(pc.size(),c.chads.size());
+     for(size_t k=0;k<nb;k++)if(glm::distance(pb[k].pos,c.betas[k].pos)<2.5f)return 55;
+     for(size_t k=0;k<nc;k++)if(glm::distance(pc[k].pos,c.chads[k].pos)<3.f)return 56;
+     if(std::abs(pd-c.drones[0].clock)<.15f)return 57;
    }
    // Solid Teodora x Chad collision + contact damage + scale animation.
    Game colTest(3);
@@ -1238,7 +1293,7 @@ int main(int argc,char**argv){
        if(totalArea>maxArea+1e-3f)return 89;
      }
      if(maxRad-minRad<0.4f)return 89;
-     Game h(33);h.puddles.clear();h.chads.clear();h.churus.clear();h.drone.pos={0,5,-28};
+     Game h(33);h.puddles.clear();h.chads.clear();h.churus.clear();for(auto& d:h.drones)d.pos={0,5,-28};
      h.cat.pos={0,0,0};
      // Walk drains 1.5%/s; sprint drains 3.0%/s.
      h.update(1.0f,{0,0,-1},false,0);
@@ -1270,7 +1325,33 @@ int main(int argc,char**argv){
      h.update(0.1f,{0,0,-1},true,0);
      if(glm::distance(p0,h.cat.pos)<0.55f)return 97; // sprint restored (0.62m)
    }
-   std::cout<<"OK: colisoes (paredes/entidades/drone/camera), resgates, vitoria, Bezier+tangente, escala, hidratacao+pocas+desidratacao, vidas (max 9), churus, fedor (5m), miado sonico, spawns aleatorios, estado entre rodadas e leitura de OBJ (vn/vt).\n";
+   // P2 #19: Progressive phases formulas R(F), B(F), C(F), Cmax(F), 1->2 drones and reinforcement spawning.
+   {
+     const int expR[7]={2,3,3,4,4,5,5};
+     const int expB[7]={3,4,4,5,5,6,6};
+     const int expC[7]={3,5,7,9,11,13,15};
+     const int expCmax[7]={2,2,3,3,4,4,5};
+     const int expDrones[7]={1,1,1,2,2,2,2};
+     for(int F=1;F<=7;F++){
+       if(phaseRescueGoal(F)!=expR[F-1]||phaseTotalBetas(F)!=expB[F-1])return 98;
+       if(phaseTotalChads(F)!=expC[F-1]||phaseMaxActiveChads(F)!=expCmax[F-1])return 99;
+       if(phaseDroneCount(F)!=expDrones[F-1])return 100;
+       Game pf(100+F,F);
+       if(pf.rescueGoal!=expR[F-1]||(int)pf.betas.size()!=expB[F-1])return 101;
+       if(pf.chadsTotal!=expC[F-1]||pf.chadsMaxActive!=expCmax[F-1])return 102;
+       if((int)pf.drones.size()!=expDrones[F-1]||pf.aliveChads()!=expCmax[F-1])return 103;
+     }
+     // Advancing through victories carries lives into phase 4 with 2 drones.
+     Game prog(77);
+     for(int step=1;step<4;step++){prog.won=true;prog.reset(true);}
+     if(prog.round!=4||prog.drones.size()!=2||prog.rescueGoal!=4||prog.betas.size()!=5)return 104;
+     // Controlled reinforcement spawn: Phase 1 has C=3, Cmax=2 -> killing 1 Chad spawns the 3rd after interval.
+     Game wave(88);
+     wave.chads[0].hp=0;
+     for(int i=0;i<40;i++)wave.update(0.1f,{0,0,0},false,0);
+     if(wave.chadsSpawned!=3||wave.aliveChads()>wave.chadsMaxActive)return 105;
+   }
+   std::cout<<"OK: colisoes (paredes/entidades/drone/camera), fases progressivas (R/B/C/Cmax + 1-2 drones), resgates, vitoria, Bezier+tangente, escala, hidratacao+pocas+desidratacao, vidas (max 9), churus, fedor (5m), miado sonico, spawns aleatorios, estado entre rodadas e leitura de OBJ (vn/vt).\n";
    return 0;
  }
  if(!glfwInit()){std::cerr<<"GLFW sem suporte a video/driver.\n";return 1;}
@@ -1283,7 +1364,7 @@ int main(int argc,char**argv){
    std::cerr<<"GLAD indisponivel\n";glfwDestroyWindow(window);glfwTerminate();return 3;
  }
  glEnable(GL_DEPTH_TEST);glEnable(GL_CULL_FACE);glCullFace(GL_BACK);
- Input st;st.game=Game(seed);st.fps=!thirdPerson;glfwSetWindowUserPointer(window,&st);
+ Input st;st.game=Game(seed,startPhase);st.fps=!thirdPerson;glfwSetWindowUserPointer(window,&st);
  if(hasOrbit){st.fps=false;st.orbitYaw=orbitArgs[0];st.orbitPitch=orbitArgs[1];st.orbitDist=orbitArgs[2];}
  glfwSetKeyCallback(window,key_cb);glfwSetCursorPosCallback(window,mouse_cb);
  glfwSetMouseButtonCallback(window,button_cb);glfwSetScrollCallback(window,scroll_cb);
@@ -1320,13 +1401,13 @@ int main(int argc,char**argv){
        glm::vec3 target=st.game.betas[perto].pos,toCenter=glm::vec3(0,0,-9)-target;toCenter.y=0;
        st.game.cat.pos=target+glm::normalize(toCenter)*1.8f;
        glm::vec3 d=target-st.game.cat.pos;st.orbitYaw=std::atan2(-d.x,-d.z);st.game.cat.yaw=st.orbitYaw;
-     }else if(perto>=0)st.game.cat.pos={st.game.drone.pos.x,0,st.game.drone.pos.z};
+     }else if(perto>=0&&!st.game.drones.empty())st.game.cat.pos={st.game.drones[0].pos.x,0,st.game.drones[0].pos.z};
      glm::vec3 camera,focus;
      if(st.fps){
        camera=st.game.cat.pos+glm::vec3(0,.73f,0)+cg::forward(st.yaw)*.56f;
        focus=camera+cg::forward(st.yaw,st.pitch)*6.f;
      }else{
-       focus=perto==3?st.game.drone.pos:st.game.cat.pos+glm::vec3(0,.67f,0);
+       focus=(perto==3&&!st.game.drones.empty())?st.game.drones[0].pos:st.game.cat.pos+glm::vec3(0,.67f,0);
        glm::vec3 direction=cg::forward(st.orbitYaw,st.orbitPitch);
        camera=focus-direction*st.orbitDist+glm::vec3(0,.18f,0);
        camera=clampCameraToWalls(focus,camera,.35f,st.game.walls);

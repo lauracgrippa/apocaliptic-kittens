@@ -441,3 +441,18 @@ Partes alteradas por IA em `src/preview.cpp`:
 - `drawHUD`: retrato central da Teodora muda para expressão de ataque (olhos ferozes, sobrancelhas cerradas e indicador `GARRAS`) e exibe a faixa `MODO ATAQUE: GARRAS EXPOSTAS` abaixo de `FEDOR CHAD DETECTADO`;
 - `--self-test`: adicionado teste garantindo que a patada (`pawAttack`) permanece sempre clicável mesmo fora da aura (`!fedorDetectado`), enquanto o miado sônico continua condicionado à Aura Chad.
 - Visualização da Aura Chad (prompt: `A aura deve aparecer de alguma forma. Vamos evidenciar a aura chad. A aura chad deve ser representada por um circulo que fica perpendicular ao eixo do chad, na altura da cintura. Deve ser quase transparente, e deve ter efeito visual de um radar, cuja onda nasce no eixo do chad e termina 5 metros desse mesmo eixo. Utilize a imagem anexada para entender como a aura deve parecer.` + imagem de referência): modo `uSmoke == 2` em `src/preview_fragment.glsl` e `Render::auraRadar` em `src/preview.cpp` desenhando um disco horizontal quase transparente a `y = 1,02 m` (cintura do Chad), raio exato de `5,0 m`, com 5 ondas concêntricas verdes expandindo do eixo até a borda de 5 m no passe translúcido (`Game::drawTranslucent`).
+
+## P2, item 19 (Sistema de fases progressivas R(F), B(F), C(F), Cmax(F) e 1→2 drones) (2026-12-06)
+
+Ferramenta de IA utilizada: Antigravity (Gemini 4 Neon).
+
+Prompt do usuário (lauracgrippa):
+- `sim` (seguir para P2 #19 — sistema de fases progressivas conforme as fórmulas do `SPEC.md`)
+
+Partes alteradas por IA em `src/preview.cpp`:
+- Funções exatas do `SPEC.md`: `phaseRescueGoal(F) = min(2 + floor(F/2), 5)`, `phaseTotalBetas(F) = R(F) + 1`, `phaseTotalChads(F) = 3 + 2(F - 1)`, `phaseMaxActiveChads(F) = min(2 + floor((F - 1)/2), 5)` e `phaseDroneCount(F) = (F >= 4 ? 2 : 1)`;
+- Suporte a múltiplos drones (`std::vector<Drone> drones`): 1 drone nas fases 1–3 e 2 drones em curvas de Bézier cúbicas distintas a partir da fase 4;
+- Geração controlada de reforços de Chads (`spawnChad`, `chadSpawnTimer = 3,5 s`) respeitando `Cmax(F)`, `C(F)` e distâncias mínimas em relação à Teodora, Betinhas e demais Chads;
+- HUD atualizado com contador total de Chads restantes da fase (`remainingChads()`), mensagem inicial dinâmica (`FASE X: SALVE Y BETINHAS!`) e alerta de detecção para qualquer drone ativo (`anyDroneSpotting()`);
+- Nova flag `--phase N` na linha de comando para iniciar diretamente em qualquer fase (útil para testes e demonstração da fase 4 com 2 drones);
+- `--self-test`: novos testes 98–105 validando todas as fórmulas de `F = 1` a `F = 7`, avanço até a fase 4 com 2 drones e spawn controlado de reforço de Chads.
