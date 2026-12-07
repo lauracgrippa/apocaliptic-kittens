@@ -570,3 +570,23 @@ Partes alteradas por IA:
 - `src/preview_fragment.glsl`: desativação da neblina de distância na câmera ortográfica elevada (`uCameraPosition.y > 20.0`) para manter a planta do Campus do Vale nítida no minimapa;
 - `src/preview.cpp`: estrutura `MinimapView` e passe de renderização `drawMinimap3D` usando `glViewport` + `glScissor` no canto superior esquerdo (`10, 30, 112×120` no FBO 640×360), renderizando o mapa 3D real do INF visto de cima em tempo real (com Teodora sempre visível, auras verdes dos Chads e sombras dos drones), moldura metálica retrô + bússola `N` + marcadores sincronizados via `projMatrix() * viewMatrix()` (seta direcional da Teodora, Betinhas piscando em alerta, Chads, Churus e drones), tecla `M` alternando entre visão geral da arena (`INF MAPA`) e zoom seguindo a Teodora (`INF ZOOM`);
 - `--self-test`: novos testes 123–125 validando a matriz `cg::ortho`, a matriz `cg::viewUp` sem singularidade e a projeção da Teodora dentro do retângulo do minimapa nos modos completo e zoom.
+
+## P3, item 21 (build padronizado em Linux, Windows e macOS) e P4, item 27 (materiais Blinn-Phong por objeto) (2026-12-07)
+
+Ferramenta de IA utilizada: Claude Code (Claude Opus 5.5).
+
+Prompts do usuário (knorst):
+- `claude, checa o que a laura fez no pr que ela abriu, se nao tiver no pr ta na branch dela`
+- `pode atualizar a knorst e marcar os itens`
+- `vamos seguir com o item 21, 26 e 27 conseguimos? sobre a teodora nao ter movimento, pensamos em criar ela com modelo 3d e adicionar movimento de cauda e etc`
+
+Partes criadas/alteradas por IA:
+- `CMakeLists.txt`: o jogo (`apocaliptic_preview`) passa a ser o alvo padrão; o `main` do laboratório fica fora do `all` (`--target main`); alvos `run` (jogo), `run_preview` e `run_main` em todas as plataformas; ramo `APPLE` com GLFW do Homebrew e frameworks do macOS, saída em `bin/macOS`; `cmake_minimum_required` 3.10;
+- `Makefile` (Linux): `make` compila o jogo, `make run` executa; `make main` / `make run-main` para o main do laboratório;
+- `Makefile.macOS`: SDK descoberto com `xcrun --show-sdk-path` (sem o caminho fixo `MacOSX26.5.sdk`); jogo como alvo padrão; `run`, `main` e `run-main`;
+- `compilar.bat`: mensagens atualizadas (compila só o jogo);
+- `COMPILACAO.md`: tabela-resumo dos comandos por plataforma, macOS com CMake e Windows com `compilar.bat`;
+- `src/preview.cpp`: `Render::destroy` sem os avisos `-Wmisleading-indentation` do GCC no Linux; `struct Material { ks, shininess }` com presets (`mat::TIJOLO`, `CONCRETO`, `ASFALTO`, `METAL`, `PLACA`, `PELO`, `PELE`, `TECIDO`, `PLASTICO`, `VERNIZ`, `AGUA`) aplicados ao campus, Teodora, Betinhas, Chads, Drone, Churu, Redpill e poças; teste 126 no `--self-test`;
+- `src/preview_fragment.glsl`: uniforms `uKs` e `uShininess` no termo especular Blinn-Phong (antes expoente fixo 24 e intensidade fixa).
+
+Testes: build limpo no Windows (MSYS2 MinGW64) e no Linux (Ubuntu 24.04 em Docker, `make` e `make main`), `--self-test` OK nos dois (Linux com Mesa/llvmpipe via `xvfb-run`). macOS não testado.

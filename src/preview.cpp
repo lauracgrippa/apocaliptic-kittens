@@ -144,6 +144,24 @@ GLuint load_texture(const char* file, bool atlas=false) {
 }
 
 // Render objects reuse the mesh data while each instance has an independent Model matrix.
+// Material Blinn-Phong por objeto: ks escala o termo especular e shininess e o expoente q
+// de (n.h)^q. Expoente alto = brilho pequeno e intenso (metal, plastico, agua); baixo = brilho
+// largo e fraco (tijolo, tecido, pelo).
+struct Material { float ks, shininess; };
+namespace mat {
+constexpr Material PADRAO  {.28f, 24.f};
+constexpr Material PELO    {.06f,  8.f};
+constexpr Material PELE    {.20f, 16.f};
+constexpr Material TECIDO  {.05f,  6.f};
+constexpr Material TIJOLO  {.04f,  4.f};
+constexpr Material CONCRETO{.07f,  6.f};
+constexpr Material ASFALTO {.12f, 10.f};
+constexpr Material METAL   {.85f, 64.f};
+constexpr Material PLACA   {.35f, 20.f};
+constexpr Material PLASTICO{.60f, 48.f};
+constexpr Material VERNIZ  {.95f, 96.f};
+constexpr Material AGUA    {1.3f,128.f};
+}
 struct Render {
     GLuint program=0, groundTex=0, brickTex=0, metalTex=0, smokeTex=0;
     // Default 2D texture for every object without an image of its own (see draw()).
@@ -158,7 +176,7 @@ struct Render {
     Mesh teodora,betinha[BETINHA_MODELS],drone,churu;
     GLuint teodoraTex=0,betinhaTex[BETINHA_MODELS]={0,0,0},droneTex=0,churuTex=0;
     GLuint quadVao=0, quadVbo=0;
-    GLint uModel=-1,uColor=-1,uTile=-1,uBoxUV=-1,uObjectScale=-1,uAlpha=-1,uSmoke=-1,uTime=-1;
+    GLint uModel=-1,uColor=-1,uTile=-1,uBoxUV=-1,uObjectScale=-1,uAlpha=-1,uSmoke=-1,uTime=-1,uKs=-1,uShininess=-1;
     glm::vec3 currentCam{0,1,10};
     bool init(){
         program=create_program();if(!program)return false;
@@ -195,6 +213,7 @@ struct Render {
         uModel=glGetUniformLocation(program,"uModel");uColor=glGetUniformLocation(program,"uColor");
         uTile=glGetUniformLocation(program,"uTile");
         uBoxUV=glGetUniformLocation(program,"uBoxUV");uObjectScale=glGetUniformLocation(program,"uObjectScale");
+        uKs=glGetUniformLocation(program,"uKs");uShininess=glGetUniformLocation(program,"uShininess");
         uAlpha=glGetUniformLocation(program,"uAlpha");uSmoke=glGetUniformLocation(program,"uSmoke");uTime=glGetUniformLocation(program,"uTime");
         glUniform1f(uAlpha,1.f);glUniform1i(uSmoke,0);
         glUniform1i(glGetUniformLocation(program,"uTexture"),0);
@@ -257,7 +276,7 @@ struct Render {
         return groundTex&&brickTex&&metalTex&&smokeTex&&detailTex;
     }
     void begin(const glm::mat4& view,const glm::mat4& projection,const glm::vec3& cam){
-        currentCam=cam;glUseProgram(program);glUniform1i(uSmoke,0);glUniform1f(uAlpha,1.f);
+        currentCam=cam;glUseProgram(program);glUniform1i(uSmoke,0);glUniform1f(uAlpha,1.f);material(mat::PADRAO);
         glUniformMatrix4fv(glGetUniformLocation(program,"uView"),1,GL_FALSE,glm::value_ptr(view));
         glUniformMatrix4fv(glGetUniformLocation(program,"uProjection"),1,GL_FALSE,glm::value_ptr(projection));
         glUniform3fv(glGetUniformLocation(program,"uCameraPosition"),1,glm::value_ptr(cam));
@@ -275,6 +294,13 @@ struct Render {
         glUniform1i(uBoxUV,boxSize!=glm::vec3(0));glUniform3fv(uObjectScale,1,glm::value_ptr(boxSize));
         glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,texture);mesh.draw();
     }
+    void material(Material m)const{glUniform1f(uKs,m.ks);glUniform1f(uShininess,m.shininess);}
+    // Material valido ate o fim do escopo; depois volta ao padrao.
+    struct MaterialScope{
+        const Render& r;
+        MaterialScope(const Render& render,Material m):r(render){r.material(m);}
+        ~MaterialScope(){r.material(mat::PADRAO);}
+    };
     void box(glm::mat4 parent,glm::vec3 local,glm::vec3 size,glm::vec3 color,
         float rx=0,float ry=0,float rz=0,GLuint texture=0,float perMeter=1)const{
         glm::mat4 m=cg::model(parent,local,size,rx,ry,rz)*cg::translate({0,.5f,0});
@@ -333,13 +359,12 @@ struct Render {
       campusTijolo.destroy();campusConcreto.destroy();campusPiso.destroy();campusMetal.destroy();campusVegetacao.destroy();campusPlacaInf.destroy();
       teodora.destroy();drone.destroy();churu.destroy();
       for(int i=0;i<BETINHA_MODELS;i++){betinha[i].destroy();if(betinhaTex[i])glDeleteTextures(1,&betinhaTex[i]);}
-      if(teodoraTex)glDeleteTextures(1,&teodoraTex);if(droneTex)glDeleteTextures(1,&droneTex);if(churuTex)glDeleteTextures(1,&churuTex);
-      if(campusTijoloTex)glDeleteTextures(1,&campusTijoloTex);if(campusConcretoTex)glDeleteTextures(1,&campusConcretoTex);
-      if(campusPisoTex)glDeleteTextures(1,&campusPisoTex);if(campusMetalTex)glDeleteTextures(1,&campusMetalTex);
-      if(campusMatoTex)glDeleteTextures(1,&campusMatoTex);if(placaInfTex)glDeleteTextures(1,&placaInfTex);
-      if(groundTex)glDeleteTextures(1,&groundTex);
-      if(brickTex)glDeleteTextures(1,&brickTex);
-      if(metalTex)glDeleteTextures(1,&metalTex);if(detailTex)glDeleteTextures(1,&detailTex);if(smokeTex)glDeleteTextures(1,&smokeTex);if(quadVbo)glDeleteBuffers(1,&quadVbo);if(quadVao)glDeleteVertexArrays(1,&quadVao);
+      // glDelete* ignora nomes 0, então texturas não carregadas podem entrar na lista.
+      GLuint textures[]={teodoraTex,droneTex,churuTex,campusTijoloTex,campusConcretoTex,campusPisoTex,campusMetalTex,
+                         campusMatoTex,placaInfTex,groundTex,brickTex,metalTex,detailTex,smokeTex};
+      glDeleteTextures(sizeof(textures)/sizeof(textures[0]),textures);
+      if(quadVbo)glDeleteBuffers(1,&quadVbo);
+      if(quadVao)glDeleteVertexArrays(1,&quadVao);
       if(program)glDeleteProgram(program);
     }
 };
@@ -364,6 +389,7 @@ struct Cat {
         float bob=.035f*std::sin(walkPhase*2)*motion;
         float waddle=.07f*std::sin(walkPhase)*motion;
         glm::mat4 root=cg::translate(pos+glm::vec3(0,bob,0))*cg::rotate_y(yaw)*cg::rotate_z(waddle)*cg::scale(scaleAnim);
+        Render::MaterialScope fur(r,mat::PELO);
         r.draw(r.teodora,root,glm::vec3(1.f),r.teodoraTex);
     }
 };
@@ -375,9 +401,12 @@ struct Beta {
     void draw(const Render& r,float t)const{
         if(!alive())return;
         glm::mat4 root=cg::translate(pos)*cg::rotate_y(facing+.18f*std::sin(t));
+        r.material(mat::PELE);
         r.draw(r.betinha[model],root,glm::vec3(1.f),r.betinhaTex[model]);
+        r.material(mat::PLASTICO);
         glm::vec3 beacon=alert>0?glm::vec3(1,.14f,.13f):glm::vec3(.2f,1.f,.57f);
         r.ball(glm::mat4(1),pos+glm::vec3(0,2.25f+.1f*std::sin(t*3),0),{.14f,.14f,.14f},beacon);
+        r.material(mat::PADRAO);
     }
 };
 // SPEC.md: maquina de estados explicita dos Chads (PATRULHA, PERSEGUICAO, ATAQUE).
@@ -399,10 +428,14 @@ struct Chad {
         float bob=.045f*std::sin(phase*2.f);
         float sway=.06f*std::sin(phase);
         glm::mat4 root=cg::translate(pos+glm::vec3(0,bob,0))*cg::rotate_y(heading)*cg::rotate_z(sway);
+        // Pele oleosa do Chad brilha mais que a camiseta e o short de tecido.
+        r.material(mat::PELE);
         r.draw(r.chadSkin,  root, {.89f,.65f,.49f});
+        r.material(mat::TECIDO);
         r.draw(r.chadHair,  root, {.25f,.16f,.10f});
         r.draw(r.chadTank,  root, {.18f,.19f,.21f});
         r.draw(r.chadShort, root, {.92f,.93f,.95f});
+        r.material(mat::PLASTICO);
         // Floating state beacon: amber=PATRULHA, crimson=PERSEGUICAO, bright pulsing magenta-red=ATAQUE.
         glm::vec3 beaconCol={1.f,.62f,.18f};
         float beaconRad=.13f;
@@ -410,6 +443,7 @@ struct Chad {
         else if(state==ChadState::ATAQUE){beaconCol={1.f,.05f,.42f};beaconRad=.17f+.025f*std::sin(t*14.f);}
         r.ball(glm::mat4(1),pos+glm::vec3(0,2.95f+.09f*std::sin(t*3),0),
           {beaconRad,beaconRad,beaconRad},beaconCol);
+        r.material(mat::PADRAO);
     }
     void drawAura(const Render& r,float t)const{
         if(!alive())return;
@@ -455,6 +489,7 @@ struct Drone {
         // Textured low-poly mesh (data/drone.obj, origin at its base): lowered by half its
         // height so the Bezier point is the drone's center. Turns reddish while it sees the cat.
         glm::mat4 root=cg::translate(pos)*cg::rotate_y(yaw)*cg::translate({0,-.48f,0});
+        Render::MaterialScope metal(r,mat::METAL);
         r.draw(r.drone,root,spotting?glm::vec3(1.f,.55f,.5f):glm::vec3(1.f),r.droneTex);
     }
     void drawShadow(const Render& r)const{
@@ -478,6 +513,7 @@ struct Puddle {
         glEnable(GL_BLEND);
         glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
         glDepthMask(GL_FALSE);
+        Render::MaterialScope water(r,mat::AGUA);
         glUniform1f(r.uAlpha,.46f);
         r.ball(glm::mat4(1),{pos.x,.018f,pos.z},{radius*2.f,0.024f,radius*2.f},{.16f,.58f,.90f});
         glUniform1f(r.uAlpha,.30f);
@@ -495,7 +531,9 @@ struct Churu {
         if(!active())return;
         float hover=.40f+.08f*std::sin(t*3.f+phase);
         glm::mat4 root=cg::translate(pos+glm::vec3(0,hover,0))*cg::rotate_y(spin)*cg::rotate_z(.22f)*cg::scale({1.35f,1.35f,1.35f});
+        r.material(mat::PLASTICO);
         r.draw(r.churu,root,glm::vec3(1.f),r.churuTex);
+        r.material(mat::PADRAO);
         // Subtle golden ground glow so the rotating Churu stands out in the corridor.
         r.ball(glm::mat4(1),{pos.x,.04f,pos.z},{.42f,.03f,.42f},{1.f,.82f,.22f});
     }
@@ -507,6 +545,7 @@ struct Redpill {
         float yaw=std::atan2(-velocity.x,-velocity.z);
         glm::mat4 root=cg::translate(pos)*cg::rotate_y(yaw)*cg::rotate_z(spin);
         // Two-tone 3D Redpill capsule (crimson + bright red-white tip), passes through walls per SPEC.
+        Render::MaterialScope glossy(r,mat::VERNIZ);
         r.ball(root,{0,0,-.09f},{.14f,.14f,.20f},{.96f,.07f,.09f});
         r.ball(root,{0,0, .09f},{.14f,.14f,.18f},{.96f,.74f,.74f});
     }
@@ -536,11 +575,18 @@ void drawEnvironment(const Render& r,float t,bool withSky=true){
     if(withSky)r.drawSky(t);
     glm::mat4 I(1);
     // 4 blocos penetraveis do INF + 7 blocos de entorno + passarelas + props em paleta DOOM.
+    // Cada malha do campus tem seu material Blinn-Phong (tijolo e concreto foscos, metal brilhante).
+    r.material(mat::ASFALTO);
     r.draw(r.campusPiso,     I,{.95f,.92f,.88f},r.campusPisoTex,    1.f);
+    r.material(mat::CONCRETO);
     r.draw(r.campusConcreto, I,{.94f,.90f,.86f},r.campusConcretoTex,1.f);
+    r.material(mat::TIJOLO);
     r.draw(r.campusTijolo,   I,{1.f, .92f,.86f},r.campusTijoloTex,  1.f);
+    r.material(mat::METAL);
     r.draw(r.campusMetal,    I,{.95f,.88f,.82f},r.campusMetalTex,   1.f);
+    r.material(mat::PLACA);
     r.draw(r.campusPlacaInf, I,{1.f, .98f,.95f},r.placaInfTex,      1.f);
+    r.material(mat::PADRAO);
     if(withSky)r.drawCutout(r.campusVegetacao,I,{.92f,.90f,.82f},r.campusMatoTex);
 }
 
@@ -1833,7 +1879,14 @@ int main(int argc,char**argv){
        if(px<MinimapView::X||px>MinimapView::X+MinimapView::W||py<MinimapView::Y||py>MinimapView::Y+MinimapView::H)return 125;
      }
    }
-   std::cout<<"OK: minimapa 3D ortografico (cg::ortho + cg::viewUp + viewport), mapa INF Campus do Vale (4 blocos penetraveis + 7 entorno + ceu DOOM), colisoes (paredes/bancos/carros/entidades/drone/camera-FPS+orbital/redpill), FSM Chads (PATRULHA/PERSEGUICAO/ATAQUE + waypoints + desvio + LOS Betinha), fases progressivas (R/B/C/Cmax + 1-2 drones), resgates (contato+E), vitoria, Bezier+tangente, escala, hidratacao+pocas+desidratacao, vidas (max 9), churus, fedor (5m), miado sonico, spawns aleatorios, estado entre rodadas e leitura de OBJ (vn/vt).\n";
+   {
+     // Materiais Blinn-Phong: superficies lisas (metal, plastico, verniz, agua) tem brilho mais
+     // concentrado e intenso que as foscas (tijolo, concreto, tecido, pelo).
+     for(Material liso:{mat::METAL,mat::PLASTICO,mat::VERNIZ,mat::AGUA})
+       for(Material fosco:{mat::TIJOLO,mat::CONCRETO,mat::TECIDO,mat::PELO})
+         if(liso.shininess<=fosco.shininess||liso.ks<=fosco.ks)return 126;
+   }
+   std::cout<<"OK: materiais Blinn-Phong por objeto, minimapa 3D ortografico (cg::ortho + cg::viewUp + viewport), mapa INF Campus do Vale (4 blocos penetraveis + 7 entorno + ceu DOOM), colisoes (paredes/bancos/carros/entidades/drone/camera-FPS+orbital/redpill), FSM Chads (PATRULHA/PERSEGUICAO/ATAQUE + waypoints + desvio + LOS Betinha), fases progressivas (R/B/C/Cmax + 1-2 drones), resgates (contato+E), vitoria, Bezier+tangente, escala, hidratacao+pocas+desidratacao, vidas (max 9), churus, fedor (5m), miado sonico, spawns aleatorios, estado entre rodadas e leitura de OBJ (vn/vt).\n";
    return 0;
  }
  if(!glfwInit()){std::cerr<<"GLFW sem suporte a video/driver.\n";return 1;}
