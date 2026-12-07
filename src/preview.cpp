@@ -614,10 +614,47 @@ struct Redpill {
 struct Projectile {glm::vec3 pos,velocity;float life=2.f;};
 struct Particle {glm::vec3 pos,vel,color;float life=.4f;};
 
-// Limites jogaveis da arena do INF / Campus do Vale (sincronizados com tools/generate_campus_map.py).
-constexpr float MAP_MIN_X=-22.f, MAP_MAX_X=22.f, MAP_MIN_Z=-25.5f, MAP_MAX_Z=21.5f;
+// Dois mapas alternados pelas fases: o Campus do Vale externo (tools/generate_campus_map.py) e o
+// corredor interno de tijolos do prototipo original (fachadas, pilares e barricadas em zigue-zague).
+enum class Mapa { CAMPUS, CORREDOR };
+struct MapaInfo {
+    const char* nome;
+    float minX,maxX,minZ,maxZ;          // limites jogaveis (faces internas das paredes perimetrais)
+    float spawnX0,spawnX1,spawnZ0,spawnZ1; // regiao de sorteio de Betinhas, Chads e Churus
+    float pocaZ1;                       // limite em z das pocas d'agua
+    glm::vec3 catSpawn;
+    glm::vec3 drone[2][4];              // pontos de controle das 2 curvas de Bezier cubicas
+};
+const MapaInfo& mapaInfo(Mapa m){
+    static const MapaInfo campus{"CAMPUS DO VALE",-22.f,22.f,-25.5f,21.5f, -21.f,21.f,-24.3f,16.f, 18.f,{0,0,18.5f},
+        {{{-14,6.2f,10},{-3,6.9f,-1},{14,6.4f,-10},{2,6.3f,-20}},
+         {{14,6.3f,11},{2,6.9f,0},{-14,6.5f,-12},{-3,6.3f,-21}}}};
+    static const MapaInfo corredor{"CORREDOR DO INF",-9.55f,9.55f,-30.5f,12.5f, -8.6f,8.6f,-29.f,-3.f, 4.f,{0,0,8.f},
+        {{{-5,4.2f,-12},{-1,6.f,-7},{5,5.1f,-23},{-3,4.7f,-25}},
+         {{5,4.4f,-8},{-3,5.8f,-14},{-5,4.9f,-24},{4,4.6f,-27}}}};
+    return m==Mapa::CORREDOR?corredor:campus;
+}
+// Fases impares no campus externo, pares no corredor interno (menor e mais apertado, para quando
+// a fase ja tem mais Chads ativos).
+Mapa mapaDaFase(int F){return (std::max(1,F)%2==0)?Mapa::CORREDOR:Mapa::CAMPUS;}
 
-std::vector<WallAABB> makeWalls(){
+std::vector<WallAABB> makeWalls(Mapa m=Mapa::CAMPUS){
+    if(m==Mapa::CORREDOR){
+        // Os 4 primeiros sao as paredes perimetrais (usadas por walkableMapArea).
+        std::vector<WallAABB> w={
+         {-10,-9.55f,-31,13},{9.55f,10,-31,13},
+         {-10,10,-31,-30.5f},{-10,10,12.5f,13},
+         {-8.9f,-2.8f,-8.3f,-7.55f},{2.6f,8.95f,-19.5f,-18.85f},
+         {-1.6f,1.6f,-27.2f,-26.35f},
+        };
+        for(float z:{6.f,-.5f,-13.f,-22.f})for(float x:{-6.5f,6.5f})
+           w.push_back({x-.4f,x+.4f,z-.4f,z+.4f});
+        // Bancos solidos (assento 1,70 x 0,55 + encosto em z=-2,1) e caixotes laterais (x=+-8, z=-12/-23,5).
+        for(float x:{-4.5f,4.5f})w.push_back({x-.90f,x+.90f,-2.42f,-1.78f});
+        for(float x:{-8.0f,8.0f})for(float z:{-12.f,-23.5f})
+           w.push_back({x-.64f,x+.64f,z-.60f,z+.60f});
+        return w;
+    }
     return {
         #include "campus_walls.inc"
     };
@@ -632,8 +669,75 @@ float walkableMapArea(const std::vector<WallAABB>& walls){
     }
     return std::max(0.f,area);
 }
-void drawEnvironment(const Render& r,float t,bool withSky=true){
+// Corredor interno do prototipo original (geometria igual a de antes do mapa do campus, PR #17).
+void drawCorredor(const Render& r){
+    glm::mat4 I(1);
+    r.material(mat::ASFALTO);
+    r.box(I,{0,-.34f,-9},{23,.65f,46},{.47f,.49f,.51f},0,0,0,r.groundTex,.45f);
+    r.material(mat::PADRAO);
+    r.box(I,{0,-.012f,-9},{17,.035f,45},{.46f,.49f,.50f},0,0,0,r.metalTex,.25f);
+    // Fachadas de tijolo com passagens laterais e janelas.
+    for(float side:{-1.f,1.f}){
+        r.material(mat::TIJOLO);
+        r.box(I,{side*10.5f,3.0f,-9},{1.75f,6.f,46},{.63f,.54f,.53f},0,0,0,r.brickTex,.5f);
+        r.material(mat::CONCRETO);
+        r.box(I,{side*9.65f,3.f,-9},{.19f,5.8f,45},{.30f,.30f,.36f},0,0,0,r.metalTex,.25f);
+        r.material(mat::VERNIZ);
+        for(int k=0;k<11;k++){
+            float z=9.5f-k*3.6f;
+            for(int level=0;level<2;level++){
+               float y=1.65f+level*2.5f;
+               r.box(I,{side*9.53f,y,z},{.045f,1.1f,1.8f},{.095f,.17f,.20f});
+               r.box(I,{side*9.51f,y,z},{.055f,.045f,1.85f},{.39f,.32f,.29f});
+            }
+        }
+        r.material(mat::METAL);
+        for(float z:{6.f,-.5f,-13.f,-22.f}){
+           r.box(I,{side*6.5f,2.25f,z},{.8f,4.5f,.8f},{.40f,.43f,.48f},0,0,0,r.metalTex,.25f);
+           r.box(I,{side*6.5f,4.5f,z},{1.2f,.35f,1.1f},{.22f,.26f,.30f});
+           r.box(I,{side*6.5f,2.9f,z+.47f},{.42f,.48f,.11f},{.68f,.14f,.13f});
+        }
+    }
+    for(float z:{6.f,-.5f,-13.f,-22.f}){
+        r.box(I,{0,4.5f,z},{14.f,.35f,.95f},{.25f,.29f,.33f},0,0,0,r.metalTex,.25f);
+        r.box(I,{0,4.22f,z+.37f},{2.5f,.08f,.15f},{.84f,.27f,.12f});
+    }
+    // Barricadas em zigue-zague, que forcam um caminho de verdade.
+    r.material(mat::TIJOLO);
+    r.box(I,{-5.85f,1.3f,-7.93f},{6.1f,2.6f,.75f},{.52f,.46f,.46f},0,0,0,r.brickTex,.5f);
+    r.box(I,{5.78f,1.3f,-19.18f},{6.3f,2.6f,.65f},{.44f,.43f,.44f},0,0,0,r.brickTex,.5f);
+    r.material(mat::METAL);
+    r.box(I,{0,.85f,-26.75f},{3.2f,1.7f,.80f},{.45f,.42f,.39f},0,0,0,r.metalTex,.25f);
+    r.box(I,{0,4.0f,-30.5f},{20.f,1.f,.9f},{.20f,.25f,.28f});
+    // Paredes do fundo, iguais as caixas de makeWalls(Mapa::CORREDOR) em z=-30,75 e z=+12,75.
+    r.material(mat::TIJOLO);
+    r.box(I,{0,3.0f,-30.85f},{20.5f,6.f,.7f},{.58f,.49f,.48f},0,0,0,r.brickTex,.5f);
+    r.box(I,{0,3.0f,12.85f},{20.5f,6.f,.7f},{.58f,.49f,.48f},0,0,0,r.brickTex,.5f);
+    // Luzes de seguranca, faixas de perigo e objetos no chao.
+    r.material(mat::PLASTICO);
+    for(float z:{3.f,-6.f,-15.f,-24.f}){
+       r.box(I,{-.1f,.045f,z},{2.6f,.025f,.24f},{.78f,.54f,.12f});
+       for(float side:{-1.f,1.f}){
+          r.box(I,{side*8.7f,2.6f,z},{.17f,.45f,.35f},{.85f,.10f,.08f});
+       }
+    }
+    for(float s:{-1.f,1.f}){
+       r.material(mat::TECIDO);
+       r.box(I,{s*4.5f,.4f,-2.1f},{1.7f,.18f,.55f},{.32f,.23f,.18f});
+       r.box(I,{s*4.5f,.20f,-2.25f},{1.5f,.40f,.15f},{.28f,.23f,.20f});
+       r.material(mat::METAL);
+       for(float z:{-12.f,-23.5f}){
+           r.box(I,{s*8.0f,.55f,z},{1.1f,1.1f,1.0f},{.34f,.40f,.44f},0,.19f,0,r.metalTex,.25f);
+       }
+    }
+    // Painel holografico sobre o objetivo.
+    r.material(mat::PLASTICO);
+    r.box(I,{0,3.35f,-28.8f},{5.1f,.60f,.30f},{.24f,.58f,.43f});
+    r.material(mat::PADRAO);
+}
+void drawEnvironment(const Render& r,float t,Mapa mapa,bool withSky=true){
     if(withSky)r.drawSky(t);
+    if(mapa==Mapa::CORREDOR){drawCorredor(r);return;}
     glm::mat4 I(1);
     // 4 blocos penetraveis do INF + 7 blocos de entorno + passarelas + props em paleta DOOM.
     // Cada malha do campus tem seu material Blinn-Phong (tijolo e concreto foscos, metal brilhante).
@@ -671,18 +775,22 @@ struct Game {
   static constexpr float MAX_PUDDLE_AREA_FRAC=0.015f;
   Cat cat;std::vector<Chad> chads;std::vector<Beta> betas;std::vector<Churu> churus;std::vector<Puddle> puddles;
   std::vector<Drone> drones;std::vector<Projectile> shots;std::vector<Redpill> redpills;std::vector<Particle> particles;
-  std::vector<WallAABB> walls=makeWalls();
+  Mapa mapa=Mapa::CAMPUS;
+  std::vector<WallAABB> walls=makeWalls(mapa);
+  const MapaInfo& info()const{return mapaInfo(mapa);}
   int life=MAX_LIFE,saved=0,rescueGoal=2,round=1,chadsTotal=3,chadsSpawned=0,chadsMaxActive=2;
   float time=0,hydration=MAX_HYDRATION,dehydrationTimer=0,waterFxTimer=0,contactInvuln=0,chadSpawnTimer=3.5f,attackCooldown=0,sonicCooldown=0,attackVisual=0,damageVisual=0,churuVisual=0;
   bool won=false,lost=false,fedorDetectado=false,drinkingWater=false;unsigned int particleSeed=713;
   std::mt19937 rng;unsigned int seed=0;
   explicit Game(unsigned int s=std::random_device{}(),int startPhase=1){seed=s;rng.seed(s);round=std::max(1,startPhase);reset(false,round);}
   float rand01(){return std::uniform_real_distribution<float>(0.f,1.f)(rng);}
-  // Random walkable point: inside the 4-block INF Campus arena (courtyards + penetrable interiors).
+  // Random walkable point inside the current map's spawn region (zMin/zMax NAN = map default).
   glm::vec3 randomSpawn(float radius,float minFromCat,const std::vector<glm::vec3>& others,float minFromOthers,
-                        float zMin=MAP_MIN_Z+1.2f,float zMax=MAP_MAX_Z-5.5f){
-    glm::vec3 p{0,0,-5};
-    const float xMin=MAP_MIN_X+1.0f, xSpan=(MAP_MAX_X-MAP_MIN_X)-2.0f;
+                        float zMin=NAN,float zMax=NAN){
+    if(std::isnan(zMin))zMin=info().spawnZ0;
+    if(std::isnan(zMax))zMax=info().spawnZ1;
+    glm::vec3 p{0,0,.5f*(zMin+zMax)};
+    const float xMin=info().spawnX0, xSpan=info().spawnX1-info().spawnX0;
     for(int attempt=0;attempt<450;attempt++){
       p={xMin+xSpan*rand01(),0,zMin+(zMax-zMin)*rand01()};
       if(collidesWithMap(p,radius,walls))continue;
@@ -698,8 +806,8 @@ struct Game {
     for(const auto& c:chads)if(c.alive())avoid.push_back(c.pos);
     // Keep Chads well away from Betinhas on spawn so Betinhas are not attacked immediately.
     glm::vec3 a=randomSpawn(.45f,minFromCat,avoid,3.f);
-    const float xMin=MAP_MIN_X+1.0f, xSpan=(MAP_MAX_X-MAP_MIN_X)-2.0f;
-    const float zMin=MAP_MIN_Z+1.2f, zSpan=(MAP_MAX_Z-5.5f)-zMin;
+    const float xMin=info().spawnX0, xSpan=info().spawnX1-info().spawnX0;
+    const float zMin=info().spawnZ0, zSpan=info().spawnZ1-zMin;
     for(float betaMin:{7.5f,5.5f}){
       bool picked=false;
       for(int attempt=0;attempt<240;attempt++){
@@ -720,7 +828,7 @@ struct Game {
       glm::vec3 next=prev;
       bool found=false;
       for(int k=0;k<80;k++){
-        glm::vec3 cand=randomSpawn(.45f,0.f,wps,2.2f,std::max(MAP_MIN_Z+1.2f,prev.z-6.5f),std::min(MAP_MAX_Z-5.5f,prev.z+6.5f));
+        glm::vec3 cand=randomSpawn(.45f,0.f,wps,2.2f,std::max(info().spawnZ0,prev.z-6.5f),std::min(info().spawnZ1,prev.z+6.5f));
         float d=glm::distance(prev,cand);
         if(d>2.5f&&d<7.0f&&!collidesWithMap(cand,.45f,walls)){next=cand;found=true;break;}
       }
@@ -758,6 +866,8 @@ struct Game {
     attackVisual=0;damageVisual=0;churuVisual=0;won=lost=fedorDetectado=drinkingWater=false;shots.clear();redpills.clear();particles.clear();
     if(carryCat){life=std::max(1,std::min(MAX_LIFE,keptLife));hydration=keptHydration;round++;}
     else{life=MAX_LIFE;hydration=MAX_HYDRATION;round=std::max(1,targetPhase);}
+    // Mapa da fase: troca paredes e o ponto de partida da Teodora.
+    mapa=mapaDaFase(round);walls=makeWalls(mapa);cat.pos=info().catSpawn;
     rescueGoal=phaseRescueGoal(round);
     int totalBetas=phaseTotalBetas(round);
     chadsTotal=phaseTotalChads(round);
@@ -769,10 +879,9 @@ struct Game {
     int numDrones=phaseDroneCount(round);
     for(int i=0;i<numDrones;i++){
       Drone d;
-      if(i==1){
-        d.p0={14,6.3f,11};d.p1={2,6.9f,0};d.p2={-14,6.5f,-12};d.p3={-3,6.3f,-21};
-        d.speed=.11f;
-      }
+      const glm::vec3* c=info().drone[i];
+      d.p0=c[0];d.p1=c[1];d.p2=c[2];d.p3=c[3];
+      if(i==1)d.speed=.11f;
       if(i==0){
         do d.clock=rand01();
         while(hadLayout&&std::abs(d.clock-std::fmod(prevDrone,1.f))<.15f);
@@ -810,7 +919,7 @@ struct Game {
       float rad=rMin+(rCap-rMin)*rand01();
       std::vector<glm::vec3> avoid=puddlePos;
       if(i<(int)prevPuddles.size())avoid.push_back(prevPuddles[i]);
-      glm::vec3 p=randomSpawn(rad,2.5f,avoid,5.5f,MAP_MIN_Z+2.0f,MAP_MAX_Z-3.5f);
+      glm::vec3 p=randomSpawn(rad,2.5f,avoid,5.5f,info().minZ+2.0f,info().pocaZ1);
       puddlePos.push_back(p);
       puddles.push_back({p,rad,2.f*PI*rand01()});
       usedPuddleArea+=PI*rad*rad;
@@ -1215,7 +1324,7 @@ struct Game {
     if(saved>=rescueGoal)won=true;
   }
   void draw(const Render& r,bool withSky=true)const{
-    drawEnvironment(r,time,withSky);
+    drawEnvironment(r,time,mapa,withSky);
     for(auto& pu:puddles)pu.draw(r,time);
     for(const auto& d:drones)d.draw(r,time);
     for(auto& b:betas)b.draw(r,time);
@@ -1383,10 +1492,13 @@ MinimapView makeMinimapView(const Game& g,bool zoomed){
     mv.halfW=11.5f;
     mv.halfH=12.3f;
   }else{
-    mv.centerX=0.5f*(MAP_MIN_X+MAP_MAX_X);
-    mv.centerZ=0.5f*(MAP_MIN_Z+MAP_MAX_Z);
-    mv.halfW=0.5f*(MAP_MAX_X-MAP_MIN_X)+1.5f;
-    mv.halfH=0.5f*(MAP_MAX_Z-MAP_MIN_Z)+1.5f;
+    // Mapa inteiro na janela, sem distorcer: meia-altura pelo lado que mais limita e meia-largura
+    // na proporcao W/H do viewport.
+    const MapaInfo& m=g.info();
+    mv.centerX=0.5f*(m.minX+m.maxX);
+    mv.centerZ=0.5f*(m.minZ+m.maxZ);
+    mv.halfH=std::max(0.5f*(m.maxZ-m.minZ),0.5f*(m.maxX-m.minX)*MinimapView::H/MinimapView::W)+1.5f;
+    mv.halfW=mv.halfH*MinimapView::W/MinimapView::H;
   }
   return mv;
 }
@@ -1471,7 +1583,7 @@ void drawHUD(Overlay& o,const Input& state,const MinimapView& mv){
  o.rect(0,0,640,4,.10f,.09f,.09f);
  o.rect(0,284,640,9,.08f,.09f,.10f);
  o.rect(0,3,640,2,.65f,.29f,.12f);
- o.text(12,13,"UFRGS // FASE "+std::to_string(g.round),2,.95f,.62f,.32f);
+ o.text(12,13,"UFRGS // FASE "+std::to_string(g.round)+" // "+g.info().nome,2,.95f,.62f,.32f);
  o.text(508,13,state.fps?"CAT EYE":"CAT CHASE",2,.82f,.90f,.79f);
  drawMinimapOverlay(o,state,mv);
  if(state.fps)drawFirstPersonCat(o,g.cat,g.attackVisual,g.fedorDetectado&&!g.ended(),g.time);
@@ -1731,6 +1843,37 @@ int main(int argc,char**argv){
      c.alert=true;c.partMatrices(rr,0.f,m);
      glm::vec3 tailTip=glm::vec3(m[T_CAUDA]*glm::vec4(pv[T_CAUDA]+glm::vec3(.05f,0,0),1.f))-glm::vec3(m[T_CAUDA]*glm::vec4(pv[T_CAUDA],1.f));
      if(glm::length(tailTip)<.05f*1.2f)return 130;    // cauda eriçada (mais grossa) no modo ataque
+   }
+   // Mapas alternados: fases impares no campus, pares no corredor; cada fase usa as paredes, o ponto
+   // de partida, as curvas dos drones e a regiao de sorteio do seu mapa, e a vitoria troca de mapa.
+   {
+     for(int F=1;F<=8;F++)if(mapaDaFase(F)!=(F%2==0?Mapa::CORREDOR:Mapa::CAMPUS))return 131;
+     for(Mapa m:{Mapa::CAMPUS,Mapa::CORREDOR}){
+       const MapaInfo& mi=mapaInfo(m);
+       auto w=makeWalls(m);
+       if(w.size()<4||w[0].maxX!=mi.minX||w[1].minX!=mi.maxX||w[2].maxZ!=mi.minZ||w[3].minZ!=mi.maxZ)return 132;
+       if(collidesWithMap(mi.catSpawn,.35f,w))return 133;
+       for(const auto& curva:mi.drone)for(int k=0;k<4;k++)
+         if(curva[k].x<mi.minX||curva[k].x>mi.maxX||curva[k].z<mi.minZ||curva[k].z>mi.maxZ)return 134;
+     }
+     for(unsigned int s=1;s<=60;s++)for(int F:{1,2,3,4}){
+       Game g(s,F);
+       const MapaInfo& mi=g.info();
+       if(g.mapa!=mapaDaFase(F)||g.cat.pos!=mi.catSpawn)return 135;
+       auto inside=[&](glm::vec3 p,float r){return p.x-r>=mi.minX&&p.x+r<=mi.maxX&&p.z-r>=mi.minZ&&p.z+r<=mi.maxZ&&!collidesWithMap(p,r,g.walls);};
+       for(auto& b:g.betas)if(!inside(b.pos,.45f))return 136;
+       for(auto& c:g.chads)if(!inside(c.pos,.4f))return 136;
+       for(auto& cu:g.churus)if(!inside(cu.pos,.4f))return 136;
+       for(auto& pu:g.puddles)if(pu.pos.x<mi.minX||pu.pos.x>mi.maxX||pu.pos.z<mi.minZ||pu.pos.z>mi.maxZ)return 136;
+       for(auto& d:g.drones)if(d.p0!=mi.drone[&d-&g.drones[0]][0])return 137;
+       MinimapView mv=makeMinimapView(g,false);float px,py;
+       if(!mv.project(g.cat.pos,px,py))return 138;
+     }
+     Game v(7,1);
+     v.reset(true);
+     if(v.round!=2||v.mapa!=Mapa::CORREDOR||v.cat.pos!=mapaInfo(Mapa::CORREDOR).catSpawn)return 139;
+     v.reset(true);
+     if(v.round!=3||v.mapa!=Mapa::CAMPUS)return 139;
    }
    // Life cap (max 9) and Churus: spawns outside walls, continuous spin, +1 life capped at 9, count <= active Betinhas.
    {

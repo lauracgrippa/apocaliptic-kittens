@@ -625,3 +625,22 @@ Partes criadas/alteradas por IA:
   - teste 121 estendido às novas malhas;
   - flag `--olhar ex ey ez fx fy fz` (câmera livre para capturas do cenário).
 - `data/FONTES.txt`: novas texturas e malhas procedurais.
+
+## Fases alternando entre o Campus do Vale (externo) e o corredor do INF (interno) (2026-12-07)
+
+Ferramenta de IA utilizada: Claude Code (Claude Opus 5.5).
+
+Prompt do usuário (knorst):
+- `podemos manter a fase externa e a aniga fase interna, alternando entre elas conforme a dificuldade aumenta?`
+
+Partes criadas/alteradas por IA (`src/preview.cpp`):
+- `enum class Mapa { CAMPUS, CORREDOR }` e `MapaInfo` para cada mapa: limites, região de sorteio, ponto de partida da Teodora e pontos de controle das 2 curvas de Bézier dos drones;
+- `mapaDaFase(F)`: fases ímpares no campus e pares no corredor;
+- `makeWalls(Mapa)` recupera as paredes do corredor original (de antes da PR #17);
+- `drawCorredor` recupera a geometria do corredor original, agora com materiais Blinn-Phong por superfície;
+- `drawEnvironment` recebe o mapa;
+- `Game::reset` troca o mapa, as paredes, a posição inicial e as curvas dos drones a cada fase;
+- `randomSpawn`, `spawnChad`, waypoints e poças usam a região do mapa atual;
+- o minimapa enquadra o mapa da fase mantendo a proporção da janela;
+- o HUD mostra o nome do mapa (`UFRGS // FASE N // CAMPUS DO VALE` ou `CORREDOR DO INF`);
+- testes 131–139 no `--self-test`: alternância, perímetro e ponto de partida de cada mapa, entidades dentro do mapa e fora das paredes em 60 sementes × 4 fases, curvas dos drones, minimapa e troca de mapa na vitória.
