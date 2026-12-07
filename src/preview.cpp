@@ -378,7 +378,8 @@ struct Render {
     void destroy(){
       cube.destroy();sphere.destroy();chadSkin.destroy();chadHair.destroy();chadTank.destroy();chadShort.destroy();
       campusTijolo.destroy();campusConcreto.destroy();campusPiso.destroy();campusMetal.destroy();campusVegetacao.destroy();campusPlacaInf.destroy();
-      for(auto& m:teodora)m.destroy();drone.destroy();churu.destroy();
+      for(auto& m:teodora)m.destroy();
+      drone.destroy();churu.destroy();
       for(int i=0;i<BETINHA_MODELS;i++){betinha[i].destroy();if(betinhaTex[i])glDeleteTextures(1,&betinhaTex[i]);}
       // glDelete* ignora nomes 0, então texturas não carregadas podem entrar na lista.
       GLuint textures[]={teodoraTex,droneTex,churuTex,campusTijoloTex,campusConcretoTex,campusPisoTex,campusMetalTex,
