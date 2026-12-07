@@ -532,8 +532,8 @@ float walkableMapArea(const std::vector<WallAABB>& walls){
     }
     return std::max(0.f,area);
 }
-void drawEnvironment(const Render& r,float t){
-    r.drawSky(t);
+void drawEnvironment(const Render& r,float t,bool withSky=true){
+    if(withSky)r.drawSky(t);
     glm::mat4 I(1);
     // 4 blocos penetraveis do INF + 7 blocos de entorno + passarelas + props em paleta DOOM.
     r.draw(r.campusPiso,     I,{.95f,.92f,.88f},r.campusPisoTex,    1.f);
@@ -541,7 +541,7 @@ void drawEnvironment(const Render& r,float t){
     r.draw(r.campusTijolo,   I,{1.f, .92f,.86f},r.campusTijoloTex,  1.f);
     r.draw(r.campusMetal,    I,{.95f,.88f,.82f},r.campusMetalTex,   1.f);
     r.draw(r.campusPlacaInf, I,{1.f, .98f,.95f},r.placaInfTex,      1.f);
-    r.drawCutout(r.campusVegetacao,I,{.92f,.90f,.82f},r.campusMatoTex);
+    if(withSky)r.drawCutout(r.campusVegetacao,I,{.92f,.90f,.82f},r.campusMatoTex);
 }
 
 // SPEC.md: calculo progressivo de spawns por fase F (iniciando em 1).
@@ -1099,8 +1099,8 @@ struct Game {
     if(deadBetas()>allowedLosses||life<=0)lost=true;
     if(saved>=rescueGoal)won=true;
   }
-  void draw(const Render& r)const{
-    drawEnvironment(r,time);
+  void draw(const Render& r,bool withSky=true)const{
+    drawEnvironment(r,time,withSky);
     for(auto& pu:puddles)pu.draw(r,time);
     for(const auto& d:drones)d.draw(r,time);
     for(auto& b:betas)b.draw(r,time);
@@ -1118,7 +1118,7 @@ struct Game {
 
 struct Input {
   std::array<bool,GLFW_KEY_LAST+1> keys{};
-  bool fps=true,mouseCaptured=true,firstMouse=true,attack=false,sonic=false,rescue=false;
+  bool fps=true,mouseCaptured=true,firstMouse=true,attack=false,sonic=false,rescue=false,minimapZoom=false;
   float yaw=0,pitch=0,orbitYaw=0,orbitPitch=.17f,orbitDist=3.7f;
   double lastX=0,lastY=0;
   Game game;
@@ -1132,6 +1132,8 @@ void key_cb(GLFWwindow* w,int k,int,int action,int){
     if(s->fps){s->yaw=s->game.cat.yaw;s->pitch=0;}
     else s->orbitYaw=s->yaw;
   }
+  // M: alterna o minimapa ortografico entre visao geral da arena INF e zoom centrado na Teodora.
+  if(k==GLFW_KEY_M)s->minimapZoom=!s->minimapZoom;
   // R: after a victory, next round keeps the cat's lives; otherwise a full restart.
   if(k==GLFW_KEY_R){s->game.reset(s->game.won);s->yaw=s->orbitYaw=0;s->pitch=0;}
   if(k==GLFW_KEY_E)s->rescue=true;
@@ -1239,7 +1241,115 @@ void drawFirstPersonCat(Overlay& o,const Cat& cat,float attackVisual,bool attack
     }
 }
 
-void drawHUD(Overlay& o,const Input& state){
+// Funcionalidade extra obrigatoria (P2 #36): 3a camera com projecao ortografica top-down
+// renderizada em viewport secundario no canto superior esquerdo da tela.
+struct MinimapView {
+  static constexpr int X=10, Y=30, W=112, H=120;
+  float centerX=0.f, centerZ=-2.0f, halfW=23.5f, halfH=25.0f;
+  glm::vec3 eye()const{return {centerX,34.f,centerZ};}
+  glm::vec3 focus()const{return {centerX,0.f,centerZ};}
+  glm::mat4 viewMatrix()const{return cg::viewUp(eye(),focus(),{0,0,-1.f});}
+  glm::mat4 projMatrix()const{return cg::ortho(-halfW,halfW,-halfH,halfH,1.f,60.f);}
+  bool project(glm::vec3 world,float& outX,float& outY)const{
+    glm::vec4 clip=projMatrix()*viewMatrix()*glm::vec4(world,1.f);
+    if(std::abs(clip.w)<1e-5f)return false;
+    float ndcX=clip.x/clip.w, ndcY=clip.y/clip.w;
+    if(ndcX<-1.f||ndcX>1.f||ndcY<-1.f||ndcY>1.f)return false;
+    outX=X+(ndcX*.5f+.5f)*W;
+    outY=Y+(1.f-(ndcY*.5f+.5f))*H;
+    return true;
+  }
+};
+MinimapView makeMinimapView(const Game& g,bool zoomed){
+  MinimapView mv;
+  if(zoomed){
+    mv.centerX=g.cat.pos.x;
+    mv.centerZ=g.cat.pos.z;
+    mv.halfW=11.5f;
+    mv.halfH=12.3f;
+  }else{
+    mv.centerX=0.5f*(MAP_MIN_X+MAP_MAX_X);
+    mv.centerZ=0.5f*(MAP_MIN_Z+MAP_MAX_Z);
+    mv.halfW=0.5f*(MAP_MAX_X-MAP_MIN_X)+1.5f;
+    mv.halfH=0.5f*(MAP_MAX_Z-MAP_MIN_Z)+1.5f;
+  }
+  return mv;
+}
+void drawMinimap3D(Render& r,const Game& g,const MinimapView& mv){
+  const int vpX=MinimapView::X;
+  const int vpY=Overlay::H-(MinimapView::Y+MinimapView::H);
+  const int vpW=MinimapView::W, vpH=MinimapView::H;
+  glEnable(GL_SCISSOR_TEST);
+  glScissor(vpX,vpY,vpW,vpH);
+  glViewport(vpX,vpY,vpW,vpH);
+  glClearColor(.07f,.055f,.055f,1.f);
+  glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
+  r.begin(mv.viewMatrix(),mv.projMatrix(),mv.eye());
+  g.draw(r,false);
+  // Sempre desenha a Teodora no minimapa top-down (mesmo quando a camera principal esta em FPS).
+  g.cat.draw(r,g.time);
+  g.drawTranslucent(r);
+  glDisable(GL_SCISSOR_TEST);
+  glViewport(0,0,Overlay::W,Overlay::H);
+}
+void drawMinimapOverlay(Overlay& o,const Input& state,const MinimapView& mv){
+  const Game& g=state.game;
+  const float x=(float)MinimapView::X, y=(float)MinimapView::Y;
+  const float w=(float)MinimapView::W, h=(float)MinimapView::H;
+  // Moldura metalica estilo DOOM ao redor do viewport ortografico.
+  o.rect(x-3,y-3,w+6,3,.48f,.44f,.36f);
+  o.rect(x-3,y+h,w+6,3,.48f,.44f,.36f);
+  o.rect(x-3,y,3,h,.48f,.44f,.36f);
+  o.rect(x+w,y,3,h,.48f,.44f,.36f);
+  o.rect(x-1,y-1,w+2,1,.08f,.08f,.09f);
+  o.rect(x-1,y+h,w+2,1,.08f,.08f,.09f);
+  o.rect(x-1,y,1,h,.08f,.08f,.09f);
+  o.rect(x+w,y,1,h,.08f,.08f,.09f);
+  // Marcador de Norte (N) no topo e legenda do modo abaixo da moldura.
+  o.rect(x+w*.5f-5,y-5,10,9,.14f,.12f,.12f,.95f);
+  o.text(x+w*.5f-2,y-4,"N",1,.98f,.78f,.35f);
+  o.rect(x-3,y+h+3,w+6,11,.10f,.09f,.10f,.85f);
+  o.text(x+1,y+h+5,state.minimapZoom?"INF ZOOM [M]":"INF MAPA [M]",1,.86f,.76f,.58f);
+
+  float px=0,py=0;
+  // Churus (pontos dourados).
+  for(const auto& cu:g.churus){
+    if(cu.active()&&mv.project(cu.pos,px,py))o.rect(px-1.5f,py-1.5f,3,3,1.f,.85f,.22f);
+  }
+  // Betinhas (pontos ciano/verde; piscam vermelho quando sob ataque).
+  for(const auto& b:g.betas){
+    if(!b.alive()||!mv.project(b.pos,px,py))continue;
+    bool flash=(b.alert>0.f && std::sin(g.time*16.f)>0.f);
+    o.rect(px-2.5f,py-2.5f,5,5,.08f,.08f,.08f);
+    o.rect(px-1.8f,py-1.8f,3.6f,3.6f,flash?1.f:.20f,flash?.16f:1.f,flash?.14f:.62f);
+  }
+  // Chads (pontos vermelhos vivos).
+  for(const auto& ch:g.chads){
+    if(!ch.alive()||!mv.project(ch.pos,px,py))continue;
+    o.rect(px-2.5f,py-2.5f,5,5,.08f,.06f,.06f);
+    o.rect(px-1.8f,py-1.8f,3.6f,3.6f,1.f,.18f,.14f);
+  }
+  // Drones (losangos ambar/vermelho).
+  for(const auto& d:g.drones){
+    if(!mv.project(d.pos,px,py))continue;
+    float rCol=d.spotting?1.f:.98f, gCol=d.spotting?.15f:.76f, bCol=.16f;
+    o.tri(px,py-3.5f,px+3.5f,py,px,py+3.5f,rCol,gCol,bCol);
+    o.tri(px,py-3.5f,px,py+3.5f,px-3.5f,py,rCol,gCol,bCol);
+  }
+  // Teodora: seta direcional laranja/branca acompanhando o yaw real da gata/camera.
+  if(mv.project(g.cat.pos,px,py)){
+    float yaw=state.fps?state.yaw:g.cat.yaw;
+    glm::vec3 fw=cg::forward(yaw);
+    float fx=fw.x, fy=fw.z; // +X direita, +Z baixo no minimapa orientado ao Norte (-Z)
+    float rx=-fy, ry=fx;
+    // Contorno escuro + seta brilhante.
+    o.tri(px+fx*7.2f,py+fy*7.2f, px-fx*4.6f+rx*4.6f,py-fy*4.6f+ry*4.6f, px-fx*4.6f-rx*4.6f,py-fy*4.6f-ry*4.6f,.06f,.05f,.05f);
+    o.tri(px+fx*5.6f,py+fy*5.6f, px-fx*3.4f+rx*3.4f,py-fy*3.4f+ry*3.4f, px-fx*3.4f-rx*3.4f,py-fy*3.4f-ry*3.4f,1.f,.64f,.18f);
+    o.rect(px-1.2f,py-1.2f,2.4f,2.4f,1.f,.96f,.86f);
+  }
+}
+
+void drawHUD(Overlay& o,const Input& state,const MinimapView& mv){
  const Game& g=state.game;
  o.clear();
  // Main viewport letterbox and compact feline silhouette above the HUD portrait.
@@ -1248,6 +1358,7 @@ void drawHUD(Overlay& o,const Input& state){
  o.rect(0,3,640,2,.65f,.29f,.12f);
  o.text(12,13,"UFRGS // FASE "+std::to_string(g.round),2,.95f,.62f,.32f);
  o.text(508,13,state.fps?"CAT EYE":"CAT CHASE",2,.82f,.90f,.79f);
+ drawMinimapOverlay(o,state,mv);
  if(state.fps)drawFirstPersonCat(o,g.cat,g.attackVisual,g.fedorDetectado&&!g.ended(),g.time);
  // Crosshair.
  o.rect(319,140,2,12,.97f,.87f,.65f);
@@ -1699,7 +1810,30 @@ int main(int argc,char**argv){
        if(collidesWithMap(pt,.35f,w))return 122;
      }
    }
-   std::cout<<"OK: mapa INF Campus do Vale (4 blocos penetraveis + 7 entorno + ceu DOOM), colisoes (paredes/bancos/carros/entidades/drone/camera-FPS+orbital/redpill), FSM Chads (PATRULHA/PERSEGUICAO/ATAQUE + waypoints + desvio + LOS Betinha), fases progressivas (R/B/C/Cmax + 1-2 drones), resgates (contato+E), vitoria, Bezier+tangente, escala, hidratacao+pocas+desidratacao, vidas (max 9), churus, fedor (5m), miado sonico, spawns aleatorios, estado entre rodadas e leitura de OBJ (vn/vt).\n";
+   // P2 #36: 3rd camera (cg::ortho + cg::viewUp top-down orthographic minimap projection & viewport bounds).
+   {
+     glm::mat4 orthoM=cg::ortho(-23.5f,23.5f,-25.f,25.f,1.f,60.f);
+     glm::vec4 cCenter=orthoM*glm::vec4(0.f,0.f,-30.5f,1.f);
+     glm::vec4 cMin   =orthoM*glm::vec4(-23.5f,-25.f,-1.f,1.f);
+     glm::vec4 cMax   =orthoM*glm::vec4(23.5f,25.f,-60.f,1.f);
+     if(std::abs(cCenter.x)>1e-4f||std::abs(cCenter.y)>1e-4f||std::abs(cCenter.z)>1e-4f)return 123;
+     if(std::abs(cMin.x+1.f)>1e-4f||std::abs(cMin.y+1.f)>1e-4f||std::abs(cMin.z+1.f)>1e-4f)return 123;
+     if(std::abs(cMax.x-1.f)>1e-4f||std::abs(cMax.y-1.f)>1e-4f||std::abs(cMax.z-1.f)>1e-4f)return 123;
+     // Top-down view matrix (up = -Z) has no singularity: North (-Z) maps to +Y, East (+X) maps to +X.
+     glm::mat4 topView=cg::viewUp({0.f,34.f,-2.f},{0.f,0.f,-2.f},{0.f,0.f,-1.f});
+     glm::vec4 northPt=topView*glm::vec4(0.f,0.f,-12.f,1.f);
+     glm::vec4 eastPt =topView*glm::vec4(10.f,0.f,-2.f,1.f);
+     if(!std::isfinite(northPt.x)||!std::isfinite(northPt.y)||northPt.y<=0.f||eastPt.x<=0.f)return 124;
+     // Minimap projects Teodora strictly inside the top-left viewport in both Full and Zoomed modes.
+     Game mmGame(91);
+     for(bool zoomed:{false,true}){
+       MinimapView mv=makeMinimapView(mmGame,zoomed);
+       float px=0,py=0;
+       if(!mv.project(mmGame.cat.pos,px,py))return 125;
+       if(px<MinimapView::X||px>MinimapView::X+MinimapView::W||py<MinimapView::Y||py>MinimapView::Y+MinimapView::H)return 125;
+     }
+   }
+   std::cout<<"OK: minimapa 3D ortografico (cg::ortho + cg::viewUp + viewport), mapa INF Campus do Vale (4 blocos penetraveis + 7 entorno + ceu DOOM), colisoes (paredes/bancos/carros/entidades/drone/camera-FPS+orbital/redpill), FSM Chads (PATRULHA/PERSEGUICAO/ATAQUE + waypoints + desvio + LOS Betinha), fases progressivas (R/B/C/Cmax + 1-2 drones), resgates (contato+E), vitoria, Bezier+tangente, escala, hidratacao+pocas+desidratacao, vidas (max 9), churus, fedor (5m), miado sonico, spawns aleatorios, estado entre rodadas e leitura de OBJ (vn/vt).\n";
    return 0;
  }
  if(!glfwInit()){std::cerr<<"GLFW sem suporte a video/driver.\n";return 1;}
@@ -1771,7 +1905,10 @@ int main(int argc,char**argv){
      // Terceira pessoa: renderiza a gata integralmente.
      if(!st.fps)st.game.cat.draw(renderer,st.game.time);
      st.game.drawTranslucent(renderer);
-     drawHUD(hud,st);
+     // 3a camera (projecao ortografica top-down) renderizada no canto superior esquerdo (P2 #36).
+     MinimapView mmView=makeMinimapView(st.game,st.minimapZoom);
+     drawMinimap3D(renderer,st.game,mmView);
+     drawHUD(hud,st,mmView);
      if(!capture.empty()&&maxFrames>0&&frame+1==maxFrames)capturePPM(capture);
      int w=WIDTH,h=HEIGHT;glfwGetFramebufferSize(window,&w,&h);
      glBindFramebuffer(GL_READ_FRAMEBUFFER,lowRes.framebuffer);

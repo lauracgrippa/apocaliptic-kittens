@@ -104,7 +104,8 @@ void main() {
     vec3 result=uColor*tex*light+vec3(.28,.22,.17)*specular;
 
     float d=length(vWorldPos-uCameraPosition);
-    float fog=clamp((d-16.0)/56.0,0.0,.78);
+    // Sem neblina na 3a camera ortografica top-down (y > 20 m) para manter o minimapa nitido.
+    float fog=(uCameraPosition.y>20.0)?0.0:clamp((d-16.0)/56.0,0.0,.78);
     result=mix(result,vec3(.20,.085,.065),fog);
     result=floor(result*26.0)/26.0;
     FragColor=vec4(pow(max(result,vec3(0.0)),vec3(1.0/2.2)),uAlpha);

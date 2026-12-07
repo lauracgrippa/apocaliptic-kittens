@@ -557,3 +557,16 @@ Partes criadas/alteradas por IA:
 - `src/preview_fragment.glsl`: modo `uSmoke == 4` (skybox apocalíptico estilo DOOM com horizonte sangue-ferrugem, nuvens tempestuosas em movimento e halo solar baixo), modo `uSmoke == 3` (alpha cutout `texel.a < 0.5` para vegetação cross-quad dupla face) e iluminação/neblina quente em paleta DOOM;
 - `src/preview.cpp`: carregamento dos 6 `Mesh` do Campus em `Render`, `makeWalls()` incluindo `src/campus_walls.inc`, `drawEnvironment` renderizando céu + 4 blocos penetráveis + 7 blocos de entorno + vegetação em 7 draw calls, atualização dos limites de `randomSpawn` (`44 m × 48 m`), curvas de Bézier dos drones, orçamento de `1,5%` para até 5 poças d'água e `--self-test` atualizado e ampliado para 122 verificações (novos testes 121–122 validando `vn`/`vt` das malhas do Campus e passagem livre pelas portas dos 4 blocos centrais);
 - `data/FONTES.txt`: documentação de origem e licença livre das novas texturas e malhas procedurais.
+
+## P2, item 36 (Funcionalidade extra obrigatória: Minimapa 3D em tempo real via 3ª câmera ortográfica top-down) (2026-12-07)
+
+Ferramenta de IA utilizada: Antigravity (Gemini 4 Neon).
+
+Prompt do usuário (lauracgrippa):
+- `Abrir PR e fazer #36` (implementando as decisões #24 e #25: minimapa 3D em tempo real no canto superior esquerdo da tela usando 3ª câmera com projeção ortográfica top-down `cg::ortho` + viewport secundário)
+
+Partes alteradas por IA:
+- `include/cg_math.h`: implementação manual da matriz de projeção ortográfica paralela `cg::ortho(l, r, b, t, n, f)` (NDC `[-1, 1]`, sem usar `glm::ortho`) e de `cg::viewUp(eye, focus, up)` (evitando singularidade quando a câmera aponta verticalmente para baixo com `up = (0, 0, -1)` orientado ao Norte);
+- `src/preview_fragment.glsl`: desativação da neblina de distância na câmera ortográfica elevada (`uCameraPosition.y > 20.0`) para manter a planta do Campus do Vale nítida no minimapa;
+- `src/preview.cpp`: estrutura `MinimapView` e passe de renderização `drawMinimap3D` usando `glViewport` + `glScissor` no canto superior esquerdo (`10, 30, 112×120` no FBO 640×360), renderizando o mapa 3D real do INF visto de cima em tempo real (com Teodora sempre visível, auras verdes dos Chads e sombras dos drones), moldura metálica retrô + bússola `N` + marcadores sincronizados via `projMatrix() * viewMatrix()` (seta direcional da Teodora, Betinhas piscando em alerta, Chads, Churus e drones), tecla `M` alternando entre visão geral da arena (`INF MAPA`) e zoom seguindo a Teodora (`INF ZOOM`);
+- `--self-test`: novos testes 123–125 validando a matriz `cg::ortho`, a matriz `cg::viewUp` sem singularidade e a projeção da Teodora dentro do retângulo do minimapa nos modos completo e zoom.
