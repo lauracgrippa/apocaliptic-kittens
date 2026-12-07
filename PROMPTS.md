@@ -472,3 +472,34 @@ Partes alteradas por IA em `src/preview.cpp`:
 - Colisões da Redpill conforme o `SPEC.md`: atravessa paredes sem colidir (`Redpill × paredes`), e ao atingir Teodora (teste `spheresIntersect` em `src/collisions.cpp`) causa `-1` vida (`damageCat`), partículas vermelhas e desaparece;
 - `Teodora × Betinha`: contato físico na colisão sólida (`resolveCircleCircleXZ`) resgata imediatamente a Betinha sem entrar nela (atualizando `enforceChuruLimit()`), mantendo também a tecla `E` funcionando de perto (`E / ENCOSTE  RESGATAR` no HUD);
 - `--self-test`: novos testes 106–109 validando resgate por contato físico, disparo de Redpill pelo Chad, passagem livre da Redpill através de parede/barricada e dano de `-1` vida ao atingir Teodora.
+
+## Registro de testes, resolução de conflitos (PRs #12/#13) e levantamento de pendências de playtest (2026-12-06)
+
+Ferramenta de IA utilizada: Antigravity (Gemini 4 Neon).
+
+Prompts do usuário (lauracgrippa):
+- `atualize as duas branches restantes`
+- `primeiro, rode o jogo considerando essas modificações`
+- `resolva o conflito de https://github.com/lauracgrippa/apocaliptic-kittens/pull/12`
+- `sincronizar repo local com o repo remoto`
+- `primeiro, vamos adicionar no pending-items alguns itens que eu percebi ao jogar. Me explique cada tópico abaixo para eu julgar se você entendeu o que eu relatei em cada um. Os Betinhas são atacados muito rapidamente pelos Chads. Os chads têm que ir aparecendo paulatinamente no mapa, como uma surpresa (igual ao doom). Eles podem estar escondidos atrás de elementos dos mapas (exemplo: estar escondido atrás de um pilar). Melhorar os movimentos das figuras humanas (chads e betinhas): faça-os caminhar ao invés de deslizar. Gata consegue cruzar os bancos. Aumentar o mapa. Modelar uma parte do instituto de Informática no Campus do Vale. Sombra do drone muito opaca. Deixar mais transparente o preenchimento da sombra.`
+- `entendeu. pode atualizar o pending-items.md e registrar essa parte da conversa em PROMPTS.md`
+
+Ações realizadas com auxílio de IA:
+- Resolução dos conflitos de merge de `origin/main` nas branches `feat/progressive-phases` (PR #13) e `feat/redpill-and-betinha-contact` (PR #12), com validação completa de compilação macOS e `--self-test` (109/109 testes);
+- Sincronização da branch local `main` com `origin/main` (`7c01d0f`);
+- Análise técnica no código (`src/preview.cpp` e `src/collisions.cpp`) das 6 observações de playtest relatadas pela usuária e registro no backlog interno (`pending-items.md`, itens #31–#35 e atualização do item #26).
+
+## P2, item 20 (Máquina de estados explícita dos Chads: PATRULHA, PERSEGUICAO, ATAQUE + múltiplos waypoints + desvio de obstáculos) (2026-12-06)
+
+Ferramenta de IA utilizada: Antigravity (Gemini 4 Neon).
+
+Prompt do usuário (lauracgrippa):
+- `agora, continuar com o ponto 20 do P2`
+
+Partes alteradas por IA em `src/preview.cpp`:
+- `enum class ChadState { PATRULHA, PERSEGUICAO, ATAQUE }` com transições explícitas, histerese de percepção (`BETA_DETECT_RANGE`/`BETA_LOSE_RANGE`, `CAT_DETECT_RANGE`/`CAT_LOSE_RANGE`) e retomada suave da patrulha pelo waypoint mais próximo ao perder o alvo;
+- Patrulha multi-waypoint (`std::vector<glm::vec3> waypoints`): cada Chad gerado em `spawnChad` recebe um circuito fechado com 4 pontos caminháveis fora das paredes, percorrendo-os em ciclo em `PATRULHA`;
+- Desvio explícito de obstáculos (`moveChadToward`): quando o progresso na direção do objetivo é bloqueado por barricada/pilar, escolhe a direção tangente livre (preferindo contornar pelo centro do corredor) e mantém o contorno até o caminho à frente desobstruir;
+- Indicador visual do estado da FSM no orbe sobre o Chad (`PATRULHA` âmbar, `PERSEGUICAO` vermelho vivo, `ATAQUE` magenta-vermelho pulsante);
+- `--self-test`: novos testes 110–115 validando estado inicial `PATRULHA` com ≥3 waypoints válidos, ciclo completo de múltiplos waypoints, transições `PATRULHA -> PERSEGUICAO -> ATAQUE -> PATRULHA` e desvio ativo de barricada sem travamento.
