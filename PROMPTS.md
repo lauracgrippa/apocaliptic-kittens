@@ -674,3 +674,17 @@ Prompts do usuário (knorst):
 Partes criadas/alteradas por IA:
 - `src/preview.cpp`: a flag de captura `--perto 4` põe a Teodora a 3,2 m do primeiro Chad, olhando para ele (dentro da Aura Chad), para mostrar o modo ataque e o miau liberado. `--perto 0-2` continua valendo só para as Betinhas.
 - Apresentação de 10 slides (fora do repositório), montada com prints gerados pelo próprio jogo (`--frames`, `--capture`, `--orbit`, `--pose`, `--perto` e `--olhar`).
+
+## Gotas 3D de água e sangue — P4 #37 e #38 (2026-12-07)
+
+Ferramenta de IA utilizada: Antigravity (Gemini 4 Neon / Claude Opus 5.5).
+
+Prompts do usuário (lauracgrippa):
+- `quero colocar na lista de pending-items alguns itens. porém, antes de eu permitir colocá-los na lista, quero que você explique cada item: Funcionalidades extras: 1 Gotas d’água ao invés de esferas azuis quando a gata toma agua; 2 Gotas de sangue ao invés de esferas vermelhas quando a gata é atacada; ...`
+- `"Quer que eu registre assim?" sim, registre assim. "Pergunta: o grito também deve tocar quando o Miau Sônico acerta o Chad?" sim. "Pergunta: o sangue é só na gata, ou também nas Betinhas e no impacto da Redpill?" em todas as personagens`
+- `começar por 37 e 38`
+
+Partes criadas/alteradas por IA:
+- `tools/generate_droplet_mesh.py` e `data/droplet.obj`: malha 3D procedural em formato de gota (superfície de revolução com 119 vértices, 216 triângulos, normais analíticas `vn` e UVs `vt`).
+- `src/preview.cpp`: carregamento/instanciação de `Mesh droplet`, orientação vetorial pela velocidade (`Render::dropletModelMatrix` usando apenas `cg::translate`/`rotate_y`/`rotate_x`/`scale`), separação de partículas em `ParticleKind` (`SPARK`, `WATER`, `BLOOD`), gotas d'água translúcidas no passe `drawTranslucent` (`mat::AGUA` com `GL_BLEND` + `glDepthMask(GL_FALSE)`), gotas de sangue em todas as personagens (`mat::VERNIZ` em dano na Teodora, Betinhas, Chads e impacto de Redpill) e testes 140–143 no `--self-test`.
+- `data/FONTES.txt`: registro da fonte e licença do asset procedural `data/droplet.obj`.

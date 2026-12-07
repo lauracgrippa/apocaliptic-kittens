@@ -211,7 +211,7 @@ struct Render {
     Mesh campusTijolo,campusConcreto,campusPiso,campusMetal,campusVegetacao,campusPlacaInf,campusPlacas,campusTronco,campusCopa;
     GLuint campusTijoloTex=0,campusConcretoTex=0,campusPisoTex=0,campusMetalTex=0,campusMatoTex=0,placaInfTex=0,
            placasTex=0,cascaTex=0,copaTex=0;
-    Mesh cube,sphere,chadSkin,chadHair,chadTank,chadShort;
+    Mesh cube,sphere,droplet,chadSkin,chadHair,chadTank,chadShort;
     // Low-poly CC0 models converted by scripts/converter_glb_obj.py (see data/FONTES.txt).
     // Each one has its own 2D color-atlas texture, addressed by the OBJ texture coordinates.
     static constexpr int BETINHA_MODELS=3;
@@ -223,7 +223,7 @@ struct Render {
     glm::vec3 currentCam{0,1,10};
     bool init(){
         program=create_program();if(!program)return false;
-        if(!cube.load("data/cube.obj")||!sphere.load("data/sphere.obj")||
+        if(!cube.load("data/cube.obj")||!sphere.load("data/sphere.obj")||!droplet.load("data/droplet.obj")||
            !chadSkin.load("data/chad_skin.obj")||!chadHair.load("data/chad_hair.obj")||
            !chadTank.load("data/chad_tank.obj")||!chadShort.load("data/chad_short.obj"))return false;
         const char* betinhaFiles[BETINHA_MODELS]={"betinha_casual","betinha_vestido","betinha_loira"};
@@ -361,6 +361,17 @@ struct Render {
     void ball(glm::mat4 parent,glm::vec3 local,glm::vec3 size,glm::vec3 color)const{
         draw(sphere,cg::model(parent,local,size),color,0,1,size);
     }
+    // Orienta a gota 3D (bulbo em -Y, ponta afilada em +Y) ao longo de -vel usando apenas cg::rotate_y/x.
+    static glm::mat4 dropletModelMatrix(glm::vec3 pos,glm::vec3 vel,glm::vec3 size){
+        glm::vec3 axis=glm::length(vel)>1e-4f?glm::normalize(-vel):glm::vec3(0.f,1.f,0.f);
+        float horiz=std::hypot(axis.x,axis.z);
+        float tilt=std::atan2(horiz,axis.y);
+        float yaw=horiz>1e-5f?std::atan2(axis.x,axis.z):0.f;
+        return cg::translate(pos)*cg::rotate_y(yaw)*cg::rotate_x(tilt)*cg::scale(size);
+    }
+    void drop(glm::vec3 pos,glm::vec3 vel,glm::vec3 size,glm::vec3 color)const{
+        draw(droplet,dropletModelMatrix(pos,vel,size),color,0,1,size);
+    }
     void auraRadar(glm::vec3 worldPos,float radius,float timePhase,glm::vec3 tint,float alpha)const{
         // Horizontal disc perpendicular to the Chad's Y axis, spanning exact radius (5.0 m).
         glm::mat4 m=cg::translate(worldPos)*cg::rotate_x(-PI*.5f)*cg::scale({radius*2.f,radius*2.f,1.f});
@@ -407,7 +418,7 @@ struct Render {
         glDepthMask(GL_TRUE);
     }
     void destroy(){
-      cube.destroy();sphere.destroy();chadSkin.destroy();chadHair.destroy();chadTank.destroy();chadShort.destroy();
+      cube.destroy();sphere.destroy();droplet.destroy();chadSkin.destroy();chadHair.destroy();chadTank.destroy();chadShort.destroy();
       campusTijolo.destroy();campusConcreto.destroy();campusPiso.destroy();campusMetal.destroy();campusVegetacao.destroy();campusPlacaInf.destroy();
       campusPlacas.destroy();campusTronco.destroy();campusCopa.destroy();
       for(auto& m:teodora)m.destroy();
@@ -634,7 +645,8 @@ struct Redpill {
     }
 };
 struct Projectile {glm::vec3 pos,velocity;float life=2.f;};
-struct Particle {glm::vec3 pos,vel,color;float life=.4f;};
+enum class ParticleKind { SPARK, WATER, BLOOD };
+struct Particle {glm::vec3 pos,vel,color;float life=.46f;ParticleKind kind=ParticleKind::SPARK;};
 
 // Dois mapas alternados pelas fases: o Campus do Vale externo (tools/generate_campus_map.py) e o
 // corredor interno de tijolos do prototipo original (fachadas, pilares e barricadas em zigue-zague).
@@ -963,7 +975,7 @@ struct Game {
     life=std::max(0,std::min(MAX_LIFE,life)-1);
     damageVisual=.55f;if(!bypassInvuln)contactInvuln=1.2f;
     cat.triggerDamageScale();
-    burst(cat.pos+glm::vec3(0,.8f,0),{1.f,.18f,.14f});
+    burst(cat.pos+glm::vec3(0,.8f,0),{.76f,.04f,.05f},ParticleKind::BLOOD);
   }
   void enforceChuruLimit(){
     // Max active Churus on the map cannot exceed the number of Betinhas currently present.
@@ -979,13 +991,14 @@ struct Game {
       churus[farthest].collected=true;
     }
   }
-  void burst(glm::vec3 p,glm::vec3 color){
+  void burst(glm::vec3 p,glm::vec3 color,ParticleKind kind=ParticleKind::SPARK){
     for(int i=0;i<15;i++){
       particleSeed=particleSeed*1664525u+1013904223u;
       float a=(particleSeed%6283)*.001f;
       particleSeed=particleSeed*1664525u+1013904223u;
       float s=.8f+(particleSeed%2000)*.001f;
-      particles.push_back({p,{std::sin(a)*s,1.0f+(.23f*i),std::cos(a)*s},color,.46f});
+      float dur=kind==ParticleKind::SPARK?.46f:.56f;
+      particles.push_back({p,{std::sin(a)*s,1.0f+(.23f*i),std::cos(a)*s},color,dur,kind});
     }
   }
   bool ended()const{return won||lost;}
@@ -1012,7 +1025,7 @@ struct Game {
     for(auto& ch:chads){
       if(!ch.alive())continue;
       if(pointInMeleeSectorXZ(cat.pos,front,ch.pos,2.3f,.40f)){
-        ch.hp--;burst(ch.pos+glm::vec3(0,1.5f,0),{1.f,.35f,.11f});break;
+        ch.hp--;burst(ch.pos+glm::vec3(0,1.5f,0),{.72f,.05f,.05f},ParticleKind::BLOOD);break;
       }
     }
   }
@@ -1057,7 +1070,7 @@ struct Game {
       hydration=std::min(MAX_HYDRATION,hydration+20.f*dt);
       if(hydration>prevHyd&&waterFxTimer<=0.f){
         waterFxTimer=.28f;
-        burst(cat.pos+glm::vec3(0,.35f,0),{.30f,.80f,1.f});
+        burst(cat.pos+glm::vec3(0,.35f,0),{.24f,.78f,1.f},ParticleKind::WATER);
       }
     }else{
       // Hydration drains over time: 0.5%/s idle, 1.5%/s walking, 3.0%/s sprinting.
@@ -1278,7 +1291,7 @@ struct Game {
             if(ch.cooldown<=0.f){
               ch.cooldown=BETA_ATTACK_COOLDOWN;
               betas[ch.targetBeta].hp--;betas[ch.targetBeta].alert=1.f;
-              burst(betas[ch.targetBeta].pos+glm::vec3(0,1.f,0),{1.f,.16f,.12f});
+              burst(betas[ch.targetBeta].pos+glm::vec3(0,1.f,0),{.76f,.04f,.05f},ParticleKind::BLOOD);
               if(!betas[ch.targetBeta].alive())enforceChuruLimit();
             }
           }else if(ch.targetingCat){
@@ -1322,7 +1335,7 @@ struct Game {
       for(auto& ch:chads)if(ch.alive()){
         glm::vec3 target=ch.pos+glm::vec3(0,1.35f,0);
         if(spheresIntersect(shot.pos,.20f,target,.75f)){
-          ch.hp--;burst(shot.pos,{.85f,.54f,1.f});shot.life=0;break;
+          ch.hp--;burst(shot.pos,{.74f,.05f,.06f},ParticleKind::BLOOD);shot.life=0;break;
         }
       }
     }
@@ -1334,7 +1347,7 @@ struct Game {
       glm::vec3 catCenter=cat.pos+glm::vec3(0,.45f,0);
       if(spheresIntersect(rp.pos,.24f,catCenter,.48f)){
         damageCat();
-        burst(rp.pos,{1.f,.12f,.12f});
+        burst(rp.pos,{.80f,.03f,.04f},ParticleKind::BLOOD);
         rp.life=0;
       }
     }
@@ -1354,11 +1367,34 @@ struct Game {
     for(auto& ch:chads)ch.draw(r,time);
     for(auto& s:shots)r.ball(glm::mat4(1),s.pos,{.20f,.20f,.20f},{.47f,.76f,1.f});
     for(auto& rp:redpills)rp.draw(r);
-    for(auto& p:particles)r.ball(glm::mat4(1),p.pos,{.07f,.07f,.07f},p.color);
+    for(auto& p:particles){
+      if(p.kind==ParticleKind::SPARK){
+        r.ball(glm::mat4(1),p.pos,{.07f,.07f,.07f},p.color);
+      }else if(p.kind==ParticleKind::BLOOD){
+        Render::MaterialScope bloodMat(r,mat::VERNIZ);
+        r.drop(p.pos,p.vel,{.10f,.16f,.10f},p.color);
+      }
+    }
   }
   void drawTranslucent(const Render& r)const{
     for(const auto& d:drones)d.drawShadow(r);
     for(auto& ch:chads)ch.drawAura(r,time);
+    bool anyWater=false;
+    for(const auto& p:particles)if(p.kind==ParticleKind::WATER){anyWater=true;break;}
+    if(anyWater){
+      glEnable(GL_BLEND);
+      glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
+      glDepthMask(GL_FALSE);
+      Render::MaterialScope waterMat(r,mat::AGUA);
+      for(const auto& p:particles){
+        if(p.kind!=ParticleKind::WATER)continue;
+        glUniform1f(r.uAlpha,clamp(p.life/.56f,0.f,1.f)*.72f);
+        r.drop(p.pos,p.vel,{.11f,.17f,.11f},p.color);
+      }
+      glUniform1f(r.uAlpha,1.f);
+      glDepthMask(GL_TRUE);
+      glDisable(GL_BLEND);
+    }
   }
 };
 
@@ -2164,7 +2200,37 @@ int main(int argc,char**argv){
        for(Material fosco:{mat::TIJOLO,mat::CONCRETO,mat::TECIDO,mat::PELO})
          if(liso.shininess<=fosco.shininess||liso.ks<=fosco.ks)return 126;
    }
-   std::cout<<"OK: Teodora em partes com animacao hierarquica (cauda, cabeca, patas), materiais Blinn-Phong por objeto, minimapa 3D ortografico (cg::ortho + cg::viewUp + viewport), mapa INF Campus do Vale (4 blocos penetraveis + 7 entorno + ceu DOOM), colisoes (paredes/bancos/carros/entidades/drone/camera-FPS+orbital/redpill), FSM Chads (PATRULHA/PERSEGUICAO/ATAQUE + waypoints + desvio + LOS Betinha), fases progressivas (R/B/C/Cmax + 1-2 drones), resgates (contato+E), vitoria, Bezier+tangente, escala, hidratacao+pocas+desidratacao, vidas (max 9), churus, fedor (5m), miado sonico, spawns aleatorios, estado entre rodadas e leitura de OBJ (vn/vt).\n";
+   // P4 #37/#38: gotas 3D de agua e sangue (malha droplet.obj, orientacao por velocidade e tipos de particula).
+   {
+     std::vector<Vertex> vs;ObjStats os;
+     if(!loadObjVertices("data/droplet.obj",vs,&os)||vs.empty())return 140;
+     if(os.authoredUVs!=vs.size()||os.authoredNormals!=vs.size())return 140;
+     for(glm::vec3 vel:{glm::vec3(1.5f,2.0f,-1.0f),glm::vec3(0.f,3.0f,0.f),glm::vec3(0.f,-4.0f,0.f),glm::vec3(-2.f,-1.5f,2.5f)}){
+       glm::mat4 m=Render::dropletModelMatrix({1.f,2.f,3.f},vel,{1.f,1.f,1.f});
+       glm::vec3 tipDir=glm::normalize(glm::vec3(m*glm::vec4(0.f,1.f,0.f,0.f)));
+       if(glm::dot(tipDir,glm::normalize(-vel))<.999f)return 141;
+     }
+     // Beber agua gera gotas WATER (nunca SPARK).
+     Game wGame(42);
+     wGame.hydration=50.f;wGame.waterFxTimer=0.f;wGame.particles.clear();
+     wGame.cat.pos=wGame.puddles[0].pos;
+     wGame.update(0.05f,{0,0,0},false,0);
+     if(wGame.particles.empty())return 142;
+     for(const auto& p:wGame.particles)if(p.kind!=ParticleKind::WATER)return 142;
+     // Dano em Teodora e Chad gera gotas BLOOD.
+     Game bGame(42);
+     bGame.particles.clear();
+     bGame.damageCat(true);
+     if(bGame.particles.empty())return 143;
+     for(const auto& p:bGame.particles)if(p.kind!=ParticleKind::BLOOD)return 143;
+     bGame.particles.clear();
+     bGame.chads[0].pos=bGame.cat.pos+glm::vec3(0,0,-1.4f);
+     bGame.attackCooldown=0.f;
+     bGame.pawAttack(0.f);
+     if(bGame.particles.empty())return 143;
+     for(const auto& p:bGame.particles)if(p.kind!=ParticleKind::BLOOD)return 143;
+   }
+   std::cout<<"OK: gotas 3D de agua e sangue (droplet.obj + orientacao por velocidade), Teodora em partes com animacao hierarquica (cauda, cabeca, patas), materiais Blinn-Phong por objeto, minimapa 3D ortografico (cg::ortho + cg::viewUp + viewport), mapa INF Campus do Vale (4 blocos penetraveis + 7 entorno + ceu DOOM), colisoes (paredes/bancos/carros/entidades/drone/camera-FPS+orbital/redpill), FSM Chads (PATRULHA/PERSEGUICAO/ATAQUE + waypoints + desvio + LOS Betinha), fases progressivas (R/B/C/Cmax + 1-2 drones), resgates (contato+E), vitoria, Bezier+tangente, escala, hidratacao+pocas+desidratacao, vidas (max 9), churus, fedor (5m), miado sonico, spawns aleatorios, estado entre rodadas e leitura de OBJ (vn/vt).\n";
    return 0;
  }
  if(!glfwInit()){std::cerr<<"GLFW sem suporte a video/driver.\n";return 1;}
