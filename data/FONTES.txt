@@ -32,9 +32,13 @@
 Baixados da Poly Pizza (https://poly.pizza) em 2026-12-06 e convertidos por `scripts/converter_glb_obj.py`
 (pose de repouso do esqueleto, escala em metros, frente para -Z, origem nos pés).
 Licença de todos: CC0 1.0 (Public Domain — https://creativecommons.org/publicdomain/zero/1.0/; crédito não obrigatório).
-- `teodora.obj`, `teodora.mtl`, `teodora.png`
+- `teodora_corpo.obj`, `teodora_cabeca.obj`, `teodora_cauda.obj`, `teodora_pata_de.obj`, `teodora_pata_dd.obj`,
+  `teodora_pata_te.obj`, `teodora_pata_td.obj`, `teodora_partes.txt`, `teodora.mtl`, `teodora.png`
   - FONTE: "Cat", Quaternius — https://poly.pizza/m/qKICY6xla2
   - Alteração: as cores cinza do atlas de textura foram trocadas por laranja, creme e marrom (opção `cor=` do conversor).
+  - Alteração: a malha foi separada em 7 partes rígidas pelos pesos de skinning do esqueleto
+    (`scripts/separar_partes_glb.py`), com o pivô de cada parte em `teodora_partes.txt`, para a animação hierárquica
+    de cauda, cabeça e patas no jogo.
 - `betinha_casual.obj`, `betinha_casual.mtl`, `betinha_casual.png`
   - FONTE: "Woman Casual", Quaternius — https://poly.pizza/m/jpKRgGDxhk
   - Alteração: atlas de cores gerado pelo conversor a partir das cores dos materiais.

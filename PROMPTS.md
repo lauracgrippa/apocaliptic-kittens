@@ -590,3 +590,15 @@ Partes criadas/alteradas por IA:
 - `src/preview_fragment.glsl`: uniforms `uKs` e `uShininess` no termo especular Blinn-Phong (antes expoente fixo 24 e intensidade fixa).
 
 Testes: build limpo no Windows (MSYS2 MinGW64) e no Linux (Ubuntu 24.04 em Docker, `make` e `make main`), `--self-test` OK nos dois (Linux com Mesa/llvmpipe via `xvfb-run`). macOS não testado.
+
+## Teodora em partes com animação hierárquica (cauda, cabeça e patas) (2026-12-07)
+
+Ferramenta de IA utilizada: Claude Code (Claude Opus 5.5).
+
+Prompt do usuário (knorst):
+- `vamos seguir com o item 21, 26 e 27 conseguimos? sobre a teodora nao ter movimento, pensamos em criar ela com modelo 3d e adicionar movimento de cauda e etc`
+
+Partes criadas/alteradas por IA:
+- `scripts/separar_partes_glb.py` (novo): separa o modelo CC0 "Cat" (Quaternius) em 7 partes rígidas (`corpo`, `cabeca`, `cauda`, `pata_de`, `pata_dd`, `pata_te`, `pata_td`) pela junta de maior peso de skinning de cada vértice, com a mesma pose, escala e orientação do `converter_glb_obj.py`; grava `data/teodora_<parte>.obj` e os pivôs (posição de cada junta) em `data/teodora_partes.txt`;
+- `data/`: `teodora.obj` substituído pelas 7 partes (mesmos 2448 triângulos; `teodora.mtl` e `teodora.png` mantidos); `data/FONTES.txt` atualizado;
+- `src/preview.cpp`: `loadPivots`, `Render::teodora[7]` e `teodoraPivo`; `Cat::partMatrices` monta a hierarquia raiz → corpo → cabeça, cauda e patas, cada parte girando em torno do pivô da sua junta (`T(pivô) · R · T(−pivô)`): trote em pares diagonais ao andar, respiração e olhar em volta parada, cauda balançando sempre (rápida e eriçada no modo ataque da Aura Chad) e pata dianteira direita levantada na patada; flag `--pose N` para capturas; testes 127–130 no `--self-test`.

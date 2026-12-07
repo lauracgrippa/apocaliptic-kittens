@@ -13,6 +13,7 @@
 #include "collisions.h"
 #include "overlay.h"
 #include <iomanip>
+#include <sstream>
 #include <algorithm>
 #include <array>
 #include <cstdlib>
@@ -162,6 +163,22 @@ constexpr Material PLASTICO{.60f, 48.f};
 constexpr Material VERNIZ  {.95f, 96.f};
 constexpr Material AGUA    {1.3f,128.f};
 }
+// Partes rigidas da Teodora (scripts/separar_partes_glb.py a partir do esqueleto do modelo CC0),
+// na ordem de data/teodora_partes.txt. O corpo e a raiz; as outras partes sao filhas dele.
+enum TeodoraParte { T_CORPO, T_CABECA, T_CAUDA, T_PATA_DE, T_PATA_DD, T_PATA_TE, T_PATA_TD, TEODORA_PARTES };
+const char* const TEODORA_ARQUIVOS[TEODORA_PARTES]={"corpo","cabeca","cauda","pata_de","pata_dd","pata_te","pata_td"};
+// Le "parte x y z" por linha (comentarios com #), na ordem de TEODORA_ARQUIVOS.
+bool loadPivots(const std::string& path,glm::vec3 out[TEODORA_PARTES]){
+    std::istringstream in(read_text(path));
+    std::string line,name;int found=0;
+    while(std::getline(in,line)){
+        if(line.empty()||line[0]=='#')continue;
+        std::istringstream ls(line);glm::vec3 p;
+        if(!(ls>>name>>p.x>>p.y>>p.z))return false;
+        for(int i=0;i<TEODORA_PARTES;i++)if(name==TEODORA_ARQUIVOS[i]){out[i]=p;found|=1<<i;}
+    }
+    return found==(1<<TEODORA_PARTES)-1;
+}
 struct Render {
     GLuint program=0, groundTex=0, brickTex=0, metalTex=0, smokeTex=0;
     // Default 2D texture for every object without an image of its own (see draw()).
@@ -173,7 +190,8 @@ struct Render {
     // Low-poly CC0 models converted by scripts/converter_glb_obj.py (see data/FONTES.txt).
     // Each one has its own 2D color-atlas texture, addressed by the OBJ texture coordinates.
     static constexpr int BETINHA_MODELS=3;
-    Mesh teodora,betinha[BETINHA_MODELS],drone,churu;
+    Mesh teodora[TEODORA_PARTES],betinha[BETINHA_MODELS],drone,churu;
+    glm::vec3 teodoraPivo[TEODORA_PARTES];
     GLuint teodoraTex=0,betinhaTex[BETINHA_MODELS]={0,0,0},droneTex=0,churuTex=0;
     GLuint quadVao=0, quadVbo=0;
     GLint uModel=-1,uColor=-1,uTile=-1,uBoxUV=-1,uObjectScale=-1,uAlpha=-1,uSmoke=-1,uTime=-1,uKs=-1,uShininess=-1;
@@ -184,7 +202,10 @@ struct Render {
            !chadSkin.load("../../data/chad_skin.obj")||!chadHair.load("../../data/chad_hair.obj")||
            !chadTank.load("../../data/chad_tank.obj")||!chadShort.load("../../data/chad_short.obj"))return false;
         const char* betinhaFiles[BETINHA_MODELS]={"betinha_casual","betinha_vestido","betinha_loira"};
-        if(!teodora.load("../../data/teodora.obj")||!drone.load("../../data/drone.obj")||!churu.load("../../data/churu.obj"))return false;
+        for(int i=0;i<TEODORA_PARTES;i++)
+            if(!teodora[i].load(std::string("../../data/teodora_")+TEODORA_ARQUIVOS[i]+".obj"))return false;
+        if(!loadPivots("../../data/teodora_partes.txt",teodoraPivo))return false;
+        if(!drone.load("../../data/drone.obj")||!churu.load("../../data/churu.obj"))return false;
         teodoraTex=load_texture("../../data/teodora.png",true);
         droneTex=load_texture("../../data/drone.png",true);
         churuTex=load_texture("../../data/churu.png",true);
@@ -357,7 +378,7 @@ struct Render {
     void destroy(){
       cube.destroy();sphere.destroy();chadSkin.destroy();chadHair.destroy();chadTank.destroy();chadShort.destroy();
       campusTijolo.destroy();campusConcreto.destroy();campusPiso.destroy();campusMetal.destroy();campusVegetacao.destroy();campusPlacaInf.destroy();
-      teodora.destroy();drone.destroy();churu.destroy();
+      for(auto& m:teodora)m.destroy();drone.destroy();churu.destroy();
       for(int i=0;i<BETINHA_MODELS;i++){betinha[i].destroy();if(betinhaTex[i])glDeleteTextures(1,&betinhaTex[i]);}
       // glDelete* ignora nomes 0, então texturas não carregadas podem entrar na lista.
       GLuint textures[]={teodoraTex,droneTex,churuTex,campusTijoloTex,campusConcretoTex,campusPisoTex,campusMetalTex,
@@ -371,6 +392,7 @@ struct Render {
 
 struct Cat {
     glm::vec3 pos={0,0,18.5f},scaleAnim={1.f,1.f,1.f};float yaw=0,walkPhase=0,motion=0,scaleTimer=0;
+    bool alert=false;float swipe=0; // alert: dentro da Aura Chad; swipe: patada em andamento (0..1)
     void triggerDamageScale(){scaleAnim={1.26f,.72f,1.26f};scaleTimer=.30f;}
     void triggerActionScale(){scaleAnim={1.14f,1.20f,1.14f};scaleTimer=.22f;}
     void updateAnimation(float speed,float dt){
@@ -383,14 +405,42 @@ struct Cat {
             if(scaleTimer==0.f)scaleAnim={1.f,1.f,1.f};
         }
     }
-    void draw(const Render& r,float)const{
-        // Textured low-poly mesh (data/teodora.obj). Walking adds a bob and a side-to-side waddle,
-        // and scaleAnim is the user-triggered scale transformation (damage and actions).
+    // Transformacao local de uma parte: rotacao/escala em torno do pivo da sua junta.
+    static glm::mat4 aroundPivot(const glm::vec3& pivot,const glm::mat4& local){
+        return cg::translate(pivot)*local*cg::translate(-pivot);
+    }
+    // Matrizes de modelo das 7 partes. Hierarquia: raiz (posicao, direcao e escala do jogo)
+    // -> corpo -> cabeca, cauda e patas. Andando, as patas trotam em pares diagonais; parada,
+    // ela respira e olha em volta; a cauda balanca sempre e fica eriçada e tremendo no modo ataque.
+    void partMatrices(const Render& r,float t,glm::mat4 out[TEODORA_PARTES])const{
+        const glm::vec3* pv=r.teodoraPivo;
+        float idle=1.f-motion;
         float bob=.035f*std::sin(walkPhase*2)*motion;
-        float waddle=.07f*std::sin(walkPhase)*motion;
-        glm::mat4 root=cg::translate(pos+glm::vec3(0,bob,0))*cg::rotate_y(yaw)*cg::rotate_z(waddle)*cg::scale(scaleAnim);
+        glm::mat4 root=cg::translate(pos+glm::vec3(0,bob,0))*cg::rotate_y(yaw)*cg::scale(scaleAnim);
+        float waddle=.05f*std::sin(walkPhase)*motion;
+        float breathe=1.f+.018f*std::sin(t*2.4f)*idle;
+        glm::mat4 body=root*aroundPivot(pv[T_CORPO],cg::rotate_z(waddle)*cg::scale({1.f,breathe,1.f}));
+        out[T_CORPO]=body;
+        float look=(alert?.10f:.28f)*std::sin(t*.55f)*idle;
+        float nod=.06f*std::sin(walkPhase*2)*motion+(alert?.10f:0.f);
+        out[T_CABECA]=body*aroundPivot(pv[T_CABECA],cg::rotate_y(look)*cg::rotate_x(nod));
+        float wag=alert?.07f*std::sin(t*19.f):(.32f*idle+.16f*motion)*std::sin(t*(2.4f+3.6f*motion));
+        float curl=alert?-.18f:-.12f*std::sin(t*1.3f);
+        float puff=alert?1.28f:1.f;
+        out[T_CAUDA]=body*aroundPivot(pv[T_CAUDA],cg::rotate_z(wag)*cg::rotate_x(curl)*cg::scale({puff,1.f,puff}));
+        float stride=.55f*motion*std::sin(walkPhase);
+        float raise=1.25f*swipe;
+        out[T_PATA_DE]=body*aroundPivot(pv[T_PATA_DE],cg::rotate_x(stride));
+        out[T_PATA_TD]=body*aroundPivot(pv[T_PATA_TD],cg::rotate_x(stride));
+        out[T_PATA_DD]=body*aroundPivot(pv[T_PATA_DD],cg::rotate_x(swipe>0.f?raise:-stride));
+        out[T_PATA_TE]=body*aroundPivot(pv[T_PATA_TE],cg::rotate_x(-stride));
+    }
+    void draw(const Render& r,float t)const{
+        // Malha CC0 texturizada separada em partes (data/teodora_*.obj), animada por hierarquia.
+        glm::mat4 m[TEODORA_PARTES];
+        partMatrices(r,t,m);
         Render::MaterialScope fur(r,mat::PELO);
-        r.draw(r.teodora,root,glm::vec3(1.f),r.teodoraTex);
+        for(int i=0;i<TEODORA_PARTES;i++)r.draw(r.teodora[i],m[i],glm::vec3(1.f),r.teodoraTex);
     }
 };
 
@@ -839,6 +889,8 @@ struct Game {
       if(!ch.alive())continue;
       if(circlesIntersectXZ(cat.pos,0.f,ch.pos,5.0f)){fedorDetectado=true;break;}
     }
+    cat.alert=fedorDetectado;
+    cat.swipe=clamp(attackVisual/.24f,0.f,1.f);
     const bool isMoving=glm::length(move)>.01f;
     // While dehydrated (hydration == 0%), sprinting is blocked due to fatigue.
     const bool isSprinting=isMoving && sprint && hydration>0.f;
@@ -1523,7 +1575,7 @@ glm::vec3 computeFpsCamera(glm::vec3 catPos,float yaw,const std::vector<WallAABB
 
 int main(int argc,char**argv){
  int maxFrames=0;std::string capture;bool demo=false,thirdPerson=false,selfTest=false,hasSeed=false,hasOrbit=false;
- float orbitArgs[3]={0,.17f,3.7f};int perto=-1,startPhase=1;
+ float orbitArgs[3]={0,.17f,3.7f};int perto=-1,startPhase=1,pose=0;
  unsigned int seed=std::random_device{}();
  for(int i=1;i<argc;i++){
     std::string a=argv[i];
@@ -1538,6 +1590,8 @@ int main(int argc,char**argv){
     // --perto N keeps the cat next to Betinha N (0-2) or under the drone (3).
     if(a=="--orbit"&&i+3<argc){hasOrbit=true;for(float& v:orbitArgs)v=std::strtof(argv[++i],nullptr);}
     if(a=="--perto"&&i+1<argc)perto=std::atoi(argv[++i]);
+    // --pose N (capturas da Teodora): 1 andando no passo maximo, 2 modo ataque, 3 patada.
+    if(a=="--pose"&&i+1<argc)pose=std::atoi(argv[++i]);
  }
  if(!selfTest)std::cout<<"Semente: "<<seed<<(hasSeed?" (fixa)":"")<<"  (use --seed "<<seed<<" para repetir)\n";
  if(selfTest){
@@ -1620,12 +1674,43 @@ int main(int argc,char**argv){
      if(!loadObjVertices("../../data/chad_skin.obj",vs,&os))return 73;
      if(os.authoredUVs!=vs.size()||os.authoredNormals!=vs.size())return 74;
      // Converted CC0 models: every corner has its own normal and atlas UV, feet at y=0.
-     for(const char* f:{"teodora","betinha_casual","betinha_vestido","betinha_loira","drone","churu"}){
+     float teodoraMinY=1e9f;
+     for(const char* f:{"teodora_corpo","teodora_cabeca","teodora_cauda","teodora_pata_de","teodora_pata_dd",
+                        "teodora_pata_te","teodora_pata_td","betinha_casual","betinha_vestido","betinha_loira","drone","churu"}){
        if(!loadObjVertices(std::string("../../data/")+f+".obj",vs,&os))return 75;
        if(os.authoredUVs!=vs.size()||os.authoredNormals!=vs.size())return 76;
        float minY=1e9f;for(const auto& v:vs){minY=std::min(minY,v.p.y);if(v.uv.x<0||v.uv.x>1||v.uv.y<0||v.uv.y>1)return 77;}
-       if(std::abs(minY)>.01f)return 78;
+       // Teodora: so a uniao das partes (as patas) toca o chao.
+       bool part=std::string(f).rfind("teodora_",0)==0;
+       if(part)teodoraMinY=std::min(teodoraMinY,minY);
+       else if(std::abs(minY)>.01f)return 78;
      }
+     if(std::abs(teodoraMinY)>.01f)return 78;
+   }
+   // Teodora em partes: pivos lidos, patas simetricas, pose neutra = malha inteira, trote em pares diagonais.
+   {
+     Render rr;
+     if(!loadPivots("../../data/teodora_partes.txt",rr.teodoraPivo))return 127;
+     const glm::vec3* pv=rr.teodoraPivo;
+     if(std::abs(pv[T_PATA_DE].x+pv[T_PATA_DD].x)>1e-3f||std::abs(pv[T_PATA_TE].x+pv[T_PATA_TD].x)>1e-3f)return 127;
+     if(pv[T_CABECA].z>=pv[T_CORPO].z||pv[T_CAUDA].z<=pv[T_CORPO].z)return 127; // cabeca na frente (-Z), cauda atras
+     Cat c;c.pos={1,0,2};c.yaw=.7f;
+     glm::mat4 m[TEODORA_PARTES];
+     c.partMatrices(rr,0.f,m); // parada, t=0: nenhuma rotacao local
+     glm::mat4 root=cg::translate(c.pos)*cg::rotate_y(c.yaw);
+     for(int i=0;i<TEODORA_PARTES;i++)for(int k=0;k<4;k++)if(glm::length(m[i][k]-root[k])>1e-4f)return 128;
+     c.motion=1.f;c.walkPhase=PI/2; // andando: passo maximo
+     c.partMatrices(rr,0.f,m);
+     auto foot=[&](int part){return glm::vec3(m[part]*glm::vec4(pv[part]-glm::vec3(0,.25f,0),1.f));};
+     glm::vec3 fwd=cg::forward(c.yaw,0.f);
+     float de=glm::dot(foot(T_PATA_DE),fwd),dd=glm::dot(foot(T_PATA_DD),fwd),te=glm::dot(foot(T_PATA_TE),fwd),td=glm::dot(foot(T_PATA_TD),fwd);
+     float base=glm::dot(glm::vec3(m[T_CORPO]*glm::vec4(pv[T_PATA_DE]-glm::vec3(0,.25f,0),1.f)),fwd);
+     if((de-base)*(dd-base)>=0.f)return 129;           // patas dianteiras em fases opostas
+     if(std::abs((de-base)-(td-glm::dot(glm::vec3(m[T_CORPO]*glm::vec4(pv[T_PATA_TD]-glm::vec3(0,.25f,0),1.f)),fwd)))>1e-3f)return 129; // par diagonal junto
+     (void)te;
+     c.alert=true;c.partMatrices(rr,0.f,m);
+     glm::vec3 tailTip=glm::vec3(m[T_CAUDA]*glm::vec4(pv[T_CAUDA]+glm::vec3(.05f,0,0),1.f))-glm::vec3(m[T_CAUDA]*glm::vec4(pv[T_CAUDA],1.f));
+     if(glm::length(tailTip)<.05f*1.2f)return 130;    // cauda eriçada (mais grossa) no modo ataque
    }
    // Life cap (max 9) and Churus: spawns outside walls, continuous spin, +1 life capped at 9, count <= active Betinhas.
    {
@@ -1886,7 +1971,7 @@ int main(int argc,char**argv){
        for(Material fosco:{mat::TIJOLO,mat::CONCRETO,mat::TECIDO,mat::PELO})
          if(liso.shininess<=fosco.shininess||liso.ks<=fosco.ks)return 126;
    }
-   std::cout<<"OK: materiais Blinn-Phong por objeto, minimapa 3D ortografico (cg::ortho + cg::viewUp + viewport), mapa INF Campus do Vale (4 blocos penetraveis + 7 entorno + ceu DOOM), colisoes (paredes/bancos/carros/entidades/drone/camera-FPS+orbital/redpill), FSM Chads (PATRULHA/PERSEGUICAO/ATAQUE + waypoints + desvio + LOS Betinha), fases progressivas (R/B/C/Cmax + 1-2 drones), resgates (contato+E), vitoria, Bezier+tangente, escala, hidratacao+pocas+desidratacao, vidas (max 9), churus, fedor (5m), miado sonico, spawns aleatorios, estado entre rodadas e leitura de OBJ (vn/vt).\n";
+   std::cout<<"OK: Teodora em partes com animacao hierarquica (cauda, cabeca, patas), materiais Blinn-Phong por objeto, minimapa 3D ortografico (cg::ortho + cg::viewUp + viewport), mapa INF Campus do Vale (4 blocos penetraveis + 7 entorno + ceu DOOM), colisoes (paredes/bancos/carros/entidades/drone/camera-FPS+orbital/redpill), FSM Chads (PATRULHA/PERSEGUICAO/ATAQUE + waypoints + desvio + LOS Betinha), fases progressivas (R/B/C/Cmax + 1-2 drones), resgates (contato+E), vitoria, Bezier+tangente, escala, hidratacao+pocas+desidratacao, vidas (max 9), churus, fedor (5m), miado sonico, spawns aleatorios, estado entre rodadas e leitura de OBJ (vn/vt).\n";
    return 0;
  }
  if(!glfwInit()){std::cerr<<"GLFW sem suporte a video/driver.\n";return 1;}
@@ -1937,6 +2022,9 @@ int main(int argc,char**argv){
        st.game.cat.pos=target+glm::normalize(toCenter)*1.8f;
        glm::vec3 d=target-st.game.cat.pos;st.orbitYaw=std::atan2(-d.x,-d.z);st.game.cat.yaw=st.orbitYaw;
      }else if(perto>=0&&!st.game.drones.empty())st.game.cat.pos={st.game.drones[0].pos.x,0,st.game.drones[0].pos.z};
+     if(pose==1){st.game.cat.motion=1.f;st.game.cat.walkPhase=PI/2;}
+     if(pose==2)st.game.cat.alert=true;
+     if(pose==3)st.game.cat.swipe=1.f;
      glm::vec3 camera,focus;
      if(st.fps){
        camera=computeFpsCamera(st.game.cat.pos,st.yaw,st.game.walls);
