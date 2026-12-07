@@ -1,0 +1,73 @@
+// Gerado automaticamente por tools/generate_campus_map.py — NAO editar manualmente.
+// Os 4 primeiros WallAABB delimitam o perimetro externo da arena (usados em walkableMapArea).
+{-23.000f, -22.000f, -26.500f, 22.500f}, // perimetro oeste
+{22.000f, 23.000f, -26.500f, 22.500f}, // perimetro leste
+{-23.000f, 23.000f, -26.500f, -25.500f}, // perimetro norte
+{-23.000f, 23.000f, 21.500f, 22.500f}, // perimetro sul
+{-6.200f, -5.500f, 2.600f, 3.300f}, // bloco_43412_sul_pilar_0
+{-6.200f, -5.500f, 6.633f, 7.333f}, // bloco_43412_sul_pilar_1
+{-6.200f, -5.500f, 10.667f, 11.367f}, // bloco_43412_sul_pilar_2
+{-6.200f, -5.500f, 14.700f, 15.400f}, // bloco_43412_sul_pilar_3
+{-17.500f, -16.900f, 14.950f, 15.500f}, // bloco_43412_sul_sul_esq
+{-14.100f, -8.100f, 14.950f, 15.500f}, // bloco_43412_sul_sul_dir
+{-17.500f, -14.350f, 2.500f, 3.050f}, // bloco_43412_sul_norte_esq
+{-11.250f, -8.100f, 2.500f, 3.050f}, // bloco_43412_sul_norte_dir
+{-17.500f, -16.950f, 3.050f, 7.450f}, // bloco_43412_sul_oeste_s1
+{-17.500f, -16.950f, 10.550f, 14.950f}, // bloco_43412_sul_oeste_s2
+{-8.650f, -8.100f, 3.050f, 7.450f}, // bloco_43412_sul_leste_s1
+{-8.650f, -8.100f, 10.550f, 14.950f}, // bloco_43412_sul_leste_s2
+{-13.220f, -12.380f, 8.580f, 9.420f}, // bloco_43412_sul_pilar_centro
+{5.500f, 6.200f, 2.600f, 3.300f}, // bloco_43424_sul_pilar_0
+{5.500f, 6.200f, 6.633f, 7.333f}, // bloco_43424_sul_pilar_1
+{5.500f, 6.200f, 10.667f, 11.367f}, // bloco_43424_sul_pilar_2
+{5.500f, 6.200f, 14.700f, 15.400f}, // bloco_43424_sul_pilar_3
+{8.100f, 11.250f, 14.950f, 15.500f}, // bloco_43424_sul_sul_esq
+{14.350f, 17.500f, 14.950f, 15.500f}, // bloco_43424_sul_sul_dir
+{8.100f, 11.250f, 2.500f, 3.050f}, // bloco_43424_sul_norte_esq
+{14.350f, 17.500f, 2.500f, 3.050f}, // bloco_43424_sul_norte_dir
+{8.100f, 8.650f, 3.050f, 7.450f}, // bloco_43424_sul_oeste_s1
+{8.100f, 8.650f, 10.550f, 14.950f}, // bloco_43424_sul_oeste_s2
+{16.950f, 17.500f, 3.050f, 7.450f}, // bloco_43424_sul_leste_s1
+{16.950f, 17.500f, 10.550f, 14.950f}, // bloco_43424_sul_leste_s2
+{12.380f, 13.220f, 8.580f, 9.420f}, // bloco_43424_sul_pilar_centro
+{-6.200f, -5.500f, -17.400f, -16.700f}, // bloco_43412_norte_pilar_0
+{-6.200f, -5.500f, -13.367f, -12.667f}, // bloco_43412_norte_pilar_1
+{-6.200f, -5.500f, -9.333f, -8.633f}, // bloco_43412_norte_pilar_2
+{-6.200f, -5.500f, -5.300f, -4.600f}, // bloco_43412_norte_pilar_3
+{-17.500f, -14.350f, -5.050f, -4.500f}, // bloco_43412_norte_sul_esq
+{-11.250f, -8.100f, -5.050f, -4.500f}, // bloco_43412_norte_sul_dir
+{-17.500f, -14.350f, -17.500f, -16.950f}, // bloco_43412_norte_norte_esq
+{-11.250f, -8.100f, -17.500f, -16.950f}, // bloco_43412_norte_norte_dir
+{-17.500f, -16.950f, -16.950f, -12.550f}, // bloco_43412_norte_oeste_s1
+{-17.500f, -16.950f, -9.450f, -5.050f}, // bloco_43412_norte_oeste_s2
+{-8.650f, -8.100f, -16.950f, -12.550f}, // bloco_43412_norte_leste_s1
+{-8.650f, -8.100f, -9.450f, -5.050f}, // bloco_43412_norte_leste_s2
+{-13.220f, -12.380f, -11.420f, -10.580f}, // bloco_43412_norte_pilar_centro
+{5.500f, 6.200f, -17.400f, -16.700f}, // bloco_43424_norte_pilar_0
+{5.500f, 6.200f, -13.367f, -12.667f}, // bloco_43424_norte_pilar_1
+{5.500f, 6.200f, -9.333f, -8.633f}, // bloco_43424_norte_pilar_2
+{5.500f, 6.200f, -5.300f, -4.600f}, // bloco_43424_norte_pilar_3
+{8.100f, 11.250f, -5.050f, -4.500f}, // bloco_43424_norte_sul_esq
+{14.350f, 17.500f, -5.050f, -4.500f}, // bloco_43424_norte_sul_dir
+{8.100f, 11.250f, -17.500f, -16.950f}, // bloco_43424_norte_norte_esq
+{14.350f, 17.500f, -17.500f, -16.950f}, // bloco_43424_norte_norte_dir
+{8.100f, 8.650f, -16.950f, -12.550f}, // bloco_43424_norte_oeste_s1
+{8.100f, 8.650f, -9.450f, -5.050f}, // bloco_43424_norte_oeste_s2
+{16.950f, 17.500f, -16.950f, -12.550f}, // bloco_43424_norte_leste_s1
+{16.950f, 17.500f, -9.450f, -5.050f}, // bloco_43424_norte_leste_s2
+{12.380f, 13.220f, -11.420f, -10.580f}, // bloco_43424_norte_pilar_centro
+{-3.750f, -1.850f, 7.450f, 11.550f}, // carro_patio_sul
+{0.550f, 4.650f, -2.150f, -0.250f}, // carro_praca_central
+{-4.250f, -0.150f, -17.450f, -15.550f}, // carro_patio_norte
+{-7.050f, -6.350f, 5.250f, 7.150f}, // banco_43412_sul
+{6.350f, 7.050f, 5.250f, 7.150f}, // banco_43424_sul
+{-7.050f, -6.350f, -11.950f, -10.050f}, // banco_43412_norte
+{6.350f, 7.050f, -11.950f, -10.050f}, // banco_43424_norte
+{-3.200f, 3.200f, -24.800f, -20.800f}, // escadaria_norte
+{-4.920f, -4.280f, 17.400f, 17.800f}, // totem_entrada_inf
+{4.280f, 4.920f, 17.400f, 17.800f}, // totem_entrada_leste
+{-5.120f, -4.480f, -3.400f, -3.000f}, // totem_praca_central
+{-20.550f, -19.050f, 7.750f, 9.250f}, // escombro_oeste_1
+{-20.550f, -19.050f, -11.250f, -9.750f}, // escombro_oeste_2
+{19.050f, 20.550f, 7.750f, 9.250f}, // escombro_leste_1
+{19.050f, 20.550f, -11.250f, -9.750f}, // escombro_leste_2

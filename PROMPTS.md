@@ -528,3 +528,32 @@ Prompts do usuário (lauracgrippa):
 Partes alteradas por IA em `src/preview.cpp`:
 - Adicionada função `computeFpsCamera(catPos, yaw, walls)` reduzindo o deslocamento frontal do olho FPS de `0,56 m` (que ultrapassava o raio de colisão de `0,35 m` da Teodora em `21 cm`) para `0,12 m` e aplicando `clampCameraToWalls(head, desiredCam, 0.22f, walls)`, mantendo sempre margem superior ao raio do canto do *near plane* (`~0,134 m`) para impedir recorte/visão de raio-X através de paredes, pilares, barricadas, bancos e caixas;
 - `--self-test`: adicionado teste 120 validando a folga da câmera FPS em 8 direções (cardeais e diagonais) quando a Teodora está encostada em parede, barricada, pilar, banco e caixa lateral.
+
+## Planejamento da funcionalidade extra obrigatória: Minimapa em tempo real (P2 #36) (2026-12-06)
+
+Ferramenta de IA utilizada: Antigravity (Gemini 4 Neon).
+
+Prompts do usuário (lauracgrippa):
+- `Listar requisito extra em pendências: vamos criar a feature em que temos um pequeno mapa no canto esquerdo da tela que diz onde estamos no mapa real. Veja imagens attached-image-03 e attached-image-04 para exemplos. Confirme se é obrigatório na spec.md. se for, coloque esse requisito na ordem de importância que voce julga a correta no pending-items.md`
+- `queremos (eu e knorst) trocar a funcionalidade extra obrigatória de barra de status retrô no rodapé para o minimap, pois a ideia de a funcionalidade extra ser um barra de status não foi bem aceita pelo professor. botei outra sugestão de minimap em attached-image-06. registrar essa decisão em decision-log e modificar o item 36 da lista. se a funcionalidade extra é obrigatória, então ele deve ter uma importancia maior nos itens pendentes, correto?`
+- `usar sua ideia "Em vez de um minimapa apenas 2D com retângulos desenhados na mão, podemos renderizá-lo usando uma 3ª câmera com projeção ortográfica top-down" no item 36. registrar em decision-log e trocar o lugar do item 36 para a sessão P2, porque é um item obrigatório.`
+- `revise pending-items. certamente teremos que trocar itens de sessões. por exemplo, é importante aumentar o mapa (item 26) antes para que possamos rederiza-lo com uma vista ortogonal no minimap (item 36) depois.`
+
+Ações realizadas com auxílio de IA:
+- Verificação das imagens de referência (`images/attached-image-04.jpeg`, `attached-image-05.jpeg`, `attached-image-06.jpeg` para o minimapa e `attached-image-03.png` para a placa do INF/UFRGS) e conferência da seção *"Funcionalidade extra obrigatória"* de `SPEC.md`;
+- Registro das decisões #24 (troca da funcionalidade extra obrigatória para o minimapa) e #25 (renderização via 3ª câmera com projeção ortográfica top-down `cg::ortho` + viewport/FBO secundário e alocação na seção P2) em `.agent/workflows/pre-implementation/decision-logs.md`;
+- Revisão completa das dependências e reordenação de `.agent/workflows/pre-implementation/pending-items.md`: promoção de `#26` (mapa do INF) para P2 antes de `#36` (minimapa ortográfico) e `#34` (emboscadas estilo DOOM), ordenação `#29 -> #35 -> #28` em P4 e atualização das referências ao minimapa em `#3`, `#22` e `#23`.
+
+## P2, item 26 (Mapa 3D expandido do INF / Campus do Vale da UFRGS com céu e paleta apocalíptica DOOM) (2026-12-07)
+
+Ferramenta de IA utilizada: Antigravity (Gemini 4 Neon) e diretriz arquitetural gerada previamente com Gemini (Hydrogen).
+
+Prompts do usuário (lauracgrippa):
+- `me diga qual é o seu plano para o item #26`
+- `o céu tem que ser apocalíptico. a paleta dos elementos, em geral, deve ser a mesma paleta de doom. em outra sessão, conversei com o gemini na opção hydrogen. mostrei a ele a arquitetura atual do jogo, e ele sugeriu o seguinte prompt para lhe guiar na implementação do mapa: <prompt completo especificando 4 blocos centrais penetráveis do Campus do Vale / INF com galerias de pilotis, passarelas elevadas, painel .inf UFRGS/CEI, 6-8 blocos vizinhos fechados de entorno, gerador Python tools/generate_campus_map.py gerando data/campus_*.obj por material + src/campus_walls.inc sincronizado, vegetação cross-quad RGBA com alpha discard e preservação do sistema aleatório de spawns>`
+
+Partes criadas/alteradas por IA:
+- `tools/generate_campus_map.py`: gerador Python procedural que cria as 6 malhas `.obj` com normais (`vn`) e UVs proporcionais (`vt`) em `data/` (`campus_tijolo.obj`, `campus_concreto.obj`, `campus_piso.obj`, `campus_metal.obj`, `campus_vegetacao.obj`, `campus_placa_inf.obj`), 6 texturas procedurais originais em paleta DOOM (`campus_tijolo.png`, `campus_concreto.png`, `campus_asfalto.png`, `campus_metal.png`, `campus_mato.png` RGBA e `placa_inf.png` com o painel `.inf / INSTITUTO DE INFORMÁTICA UFRGS / CEI / BLOCO IV - 43412`) e `src/campus_walls.inc` com 71 caixas `WallAABB` sincronizadas 1:1 com a geometria sólida;
+- `src/preview_fragment.glsl`: modo `uSmoke == 4` (skybox apocalíptico estilo DOOM com horizonte sangue-ferrugem, nuvens tempestuosas em movimento e halo solar baixo), modo `uSmoke == 3` (alpha cutout `texel.a < 0.5` para vegetação cross-quad dupla face) e iluminação/neblina quente em paleta DOOM;
+- `src/preview.cpp`: carregamento dos 6 `Mesh` do Campus em `Render`, `makeWalls()` incluindo `src/campus_walls.inc`, `drawEnvironment` renderizando céu + 4 blocos penetráveis + 7 blocos de entorno + vegetação em 7 draw calls, atualização dos limites de `randomSpawn` (`44 m × 48 m`), curvas de Bézier dos drones, orçamento de `1,5%` para até 5 poças d'água e `--self-test` atualizado e ampliado para 122 verificações (novos testes 121–122 validando `vn`/`vt` das malhas do Campus e passagem livre pelas portas dos 4 blocos centrais);
+- `data/FONTES.txt`: documentação de origem e licença livre das novas texturas e malhas procedurais.
