@@ -1739,7 +1739,7 @@ int main(int argc,char**argv){
     if(a=="--seed"&&i+1<argc){seed=static_cast<unsigned int>(std::strtoul(argv[++i],nullptr,10));hasSeed=true;}
     if(a=="--phase"&&i+1<argc)startPhase=std::max(1,std::atoi(argv[++i]));
     // Capture helpers (screenshots for the report/video): fixed orbital camera, and
-    // --perto N keeps the cat next to Betinha N (0-2) or under the drone (3).
+    // --perto N keeps the cat next to Betinha N (0-2), under the drone (3) or facing a Chad (4).
     if(a=="--orbit"&&i+3<argc){hasOrbit=true;for(float& v:orbitArgs)v=std::strtof(argv[++i],nullptr);}
     if(a=="--perto"&&i+1<argc)perto=std::atoi(argv[++i]);
     // --pose N (capturas da Teodora): 1 andando no passo maximo, 2 modo ataque, 3 patada.
@@ -2209,11 +2209,17 @@ int main(int argc,char**argv){
        if(!st.fps&&glm::length(move)>.02f)facing=std::atan2(-move.x,-move.z);
        st.game.update(fixedStep,move,key(GLFW_KEY_LEFT_SHIFT)||key(GLFW_KEY_RIGHT_SHIFT),facing);
      }
-     if(perto>=0&&perto<(int)st.game.betas.size()){
+     if(perto>=0&&perto<3&&perto<(int)st.game.betas.size()){
        // Cat 1.8 m from the Betinha, on the side facing the corridor center; camera behind the cat.
        glm::vec3 target=st.game.betas[perto].pos,toCenter=glm::vec3(0,0,-9)-target;toCenter.y=0;
        st.game.cat.pos=target+glm::normalize(toCenter)*1.8f;
        glm::vec3 d=target-st.game.cat.pos;st.orbitYaw=std::atan2(-d.x,-d.z);st.game.cat.yaw=st.orbitYaw;
+     }else if(perto==4&&!st.game.chads.empty()){
+       // Cat 3.2 m from the first Chad (inside the 5 m Aura), looking at him.
+       glm::vec3 target=st.game.chads[0].pos,toCenter=glm::vec3(0,0,0)-target;toCenter.y=0;
+       if(glm::length(toCenter)<.1f)toCenter={0,0,1};
+       st.game.cat.pos=target+glm::normalize(toCenter)*3.2f;
+       glm::vec3 d=target-st.game.cat.pos;st.yaw=st.orbitYaw=st.game.cat.yaw=std::atan2(-d.x,-d.z);
      }else if(perto>=0&&!st.game.drones.empty())st.game.cat.pos={st.game.drones[0].pos.x,0,st.game.drones[0].pos.z};
      if(pose==1){st.game.cat.motion=1.f;st.game.cat.walkPhase=PI/2;}
      if(pose==2)st.game.cat.alert=true;
