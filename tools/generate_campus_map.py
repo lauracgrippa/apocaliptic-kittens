@@ -14,8 +14,11 @@ Gera:
   - data/campus_metal.obj      (passarelas metalicas, esquadrias, carcasas de carros, totens)
   - data/campus_vegetacao.obj  (tufos de mato alto e trepadeiras em cross-quads, sem colisao)
   - data/campus_placa_inf.obj  (painel .inf / INSTITUTO DE INFORMATICA UFRGS / CEI)
+  - data/campus_placas.obj     (placas numeradas dos predios 43412 e 43424 sobre as portas)
+  - data/campus_tronco.obj, data/campus_copa.obj (arvores low-poly do Campus do Vale)
   - data/campus_tijolo.png, data/campus_concreto.png, data/campus_asfalto.png,
-    data/campus_metal.png, data/campus_mato.png (RGBA), data/placa_inf.png
+    data/campus_metal.png, data/campus_mato.png (RGBA), data/placa_inf.png,
+    data/placas_predios.png, data/campus_casca.png, data/campus_copa.png
   - src/campus_walls.inc       (lista de WallAABB sincronizada 1:1 com a geometria solida)
 """
 
@@ -141,19 +144,21 @@ class ObjBuilder:
         y1: float,
         z: float,
         facing_pos_z: bool = True,
+        v0: float = 0.0,
+        v1: float = 1.0,
     ) -> None:
-        """Painel frontal com UV [0..1] exato para textura de placa."""
+        """Painel frontal com UV exato para textura de placa (v0..v1 escolhe a faixa do atlas)."""
         if facing_pos_z:
             self._add_quad(
                 (x0, y0, z), (x1, y0, z), (x1, y1, z), (x0, y1, z),
                 (0.0, 0.0, 1.0),
-                (0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0),
+                (0.0, v0), (1.0, v0), (1.0, v1), (0.0, v1),
             )
         else:
             self._add_quad(
                 (x1, y0, z), (x0, y0, z), (x0, y1, z), (x1, y1, z),
                 (0.0, 0.0, -1.0),
-                (0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0),
+                (0.0, v0), (1.0, v0), (1.0, v1), (0.0, v1),
             )
 
     def add_cross_tuft(self, cx: float, cy: float, cz: float, width: float, height: float, yaw: float) -> None:
@@ -195,7 +200,7 @@ class ObjBuilder:
             lines.append(f"vn {nx/ln:.4f} {ny/ln:.4f} {nz/ln:.4f}\n")
         for a, b, c in self.faces:
             lines.append(f"f {a[0]}/{a[1]}/{a[2]} {b[0]}/{b[1]}/{b[2]} {c[0]}/{c[1]}/{c[2]}\n")
-        path.write_text("".join(lines), encoding="utf-8")
+        path.write_text("".join(lines), encoding="utf-8", newline="\n")
 
 
 # ---------------------------------------------------------------------------
@@ -415,6 +420,95 @@ def generate_textures() -> None:
 
     sign.save(DATA_DIR / "placa_inf.png")
 
+    generate_extra_textures()
+
+
+# Fonte bitmap 5x7 propria (so os caracteres usados), para as placas nao dependerem de fontes do sistema.
+GLYPHS = {
+    "0": ["01110", "10001", "10011", "10101", "11001", "10001", "01110"],
+    "1": ["00100", "01100", "00100", "00100", "00100", "00100", "01110"],
+    "2": ["01110", "10001", "00001", "00010", "00100", "01000", "11111"],
+    "3": ["11110", "00001", "00001", "01110", "00001", "00001", "11110"],
+    "4": ["00010", "00110", "01010", "10010", "11111", "00010", "00010"],
+    "D": ["11110", "10001", "10001", "10001", "10001", "10001", "11110"],
+    "E": ["11111", "10000", "10000", "11110", "10000", "10000", "11111"],
+    "F": ["11111", "10000", "10000", "11110", "10000", "10000", "10000"],
+    "I": ["01110", "00100", "00100", "00100", "00100", "00100", "01110"],
+    "N": ["10001", "11001", "10101", "10011", "10001", "10001", "10001"],
+    "O": ["01110", "10001", "10001", "10001", "10001", "10001", "01110"],
+    "P": ["11110", "10001", "10001", "11110", "10000", "10000", "10000"],
+    "R": ["11110", "10001", "10001", "11110", "10100", "10010", "10001"],
+    "-": ["00000", "00000", "00000", "11111", "00000", "00000", "00000"],
+    " ": ["00000"] * 7,
+}
+
+
+def draw_bitmap_text(draw, x: int, y: int, text: str, cell: int, color) -> None:
+    for ch in text:
+        for row, bits in enumerate(GLYPHS[ch]):
+            for col, bit in enumerate(bits):
+                if bit == "1":
+                    draw.rectangle((x + col * cell, y + row * cell, x + (col + 1) * cell - 1, y + (row + 1) * cell - 1),
+                                   fill=color)
+        x += 6 * cell
+
+
+def generate_extra_textures() -> None:
+    """Texturas das placas numeradas e das arvores (semente propria: nao altera as anteriores)."""
+    rng = random.Random(43424)
+
+    # 7) Placas numeradas dos predios (atlas 2 faixas: 43412 em cima, 43424 embaixo).
+    #    Esmalte azul-acinzentado desbotado com numero branco, moldura e ferrugem nas bordas.
+    pw, ph = 256, 128
+    img = Image.new("RGB", (pw, ph))
+    px = img.load()
+    for y in range(ph):
+        for x in range(pw):
+            n = rng.randint(-7, 7)
+            edge = min(x, (y % 64), pw - 1 - x, 63 - (y % 64))
+            rust = edge < 5 and rng.random() < 0.55
+            px[x, y] = (128 + n, 62 + n // 2, 30) if rust else (58 + n, 92 + n, 132 + n)
+    draw = ImageDraw.Draw(img)
+    for band, numero in ((0, "43412"), (1, "43424")):
+        y0 = band * 64
+        draw.rectangle((4, y0 + 4, pw - 5, y0 + 59), outline=(196, 198, 190), width=2)
+        draw_bitmap_text(draw, 93, y0 + 9, "PREDIO", 2, (196, 198, 190))
+        draw_bitmap_text(draw, 70, y0 + 26, numero, 4, (248, 248, 240))
+    # Respingos de sujeira e uma rachadura em cada placa
+    for _ in range(60):
+        x, y = rng.randrange(pw), rng.randrange(ph)
+        draw.rectangle((x, y, x + 2, y + 2), fill=(38, 40, 44))
+    draw.line([(200, 6), (214, 22), (208, 40)], fill=(30, 30, 34), width=2)
+    draw.line([(22, 120), (40, 100), (36, 84)], fill=(30, 30, 34), width=2)
+    img.save(DATA_DIR / "placas_predios.png")
+
+    # 8) Casca de arvore (eucalipto ressecado: faixas verticais marrom-cinza com veios escuros)
+    img = Image.new("RGB", (64, 64))
+    px = img.load()
+    for y in range(64):
+        for x in range(64):
+            n = rng.randint(-10, 10)
+            stripe = int(14 * math.sin(x * 0.9 + math.sin(y * 0.15) * 2.0))
+            vein = -30 if (x * 5 + y // 6) % 13 == 0 else 0
+            px[x, y] = (max(18, 92 + stripe + n + vein), max(16, 74 + stripe + n + vein), max(14, 58 + stripe // 2 + n + vein))
+    img.save(DATA_DIR / "campus_casca.png")
+
+    # 9) Copa (folhagem queimada pelo apocalipse: oliva escuro, ocre seco e manchas de folha morta)
+    img = Image.new("RGB", (64, 64))
+    px = img.load()
+    for y in range(64):
+        for x in range(64):
+            n = rng.randint(-12, 12)
+            blob = math.sin(x * 0.45) * math.cos(y * 0.5) + math.sin((x + y) * 0.21)
+            if blob > 0.9:
+                c = (118 + n, 92 + n, 40 + n // 2)       # folha seca ocre
+            elif blob > -0.4:
+                c = (62 + n, 76 + n, 32 + n // 2)        # oliva
+            else:
+                c = (34 + n // 2, 44 + n // 2, 22 + n // 3)  # sombra interna
+            px[x, y] = c
+    img.save(DATA_DIR / "campus_copa.png")
+
 
 # ---------------------------------------------------------------------------
 # Construcao do Campus do Vale (4 blocos penetraveis + 7 blocos de entorno)
@@ -427,6 +521,11 @@ def build_campus() -> None:
     metal = ObjBuilder("campus_metal", uv_scale=0.55)
     vegetacao = ObjBuilder("campus_vegetacao", uv_scale=1.0)
     placa_inf = ObjBuilder("campus_placa_inf", uv_scale=1.0)
+    placas = ObjBuilder("campus_placas", uv_scale=1.0)
+    tronco = ObjBuilder("campus_tronco", uv_scale=0.9)
+    copa = ObjBuilder("campus_copa", uv_scale=0.6)
+    # Faixa v do atlas data/placas_predios.png (o OBJ conta v de baixo para cima).
+    PLACA_V = {"43412": (0.5, 1.0), "43424": (0.0, 0.5)}
 
     # Lista de WallAABB sincronizada 1:1 com a geometria solida.
     # IMPORTANTE: Os 4 primeiros AABBs sao SEMPRE as 4 paredes perimetrais externas
@@ -483,6 +582,7 @@ def build_campus() -> None:
         z0: float,
         z1: float,
         has_inf_sign: bool = False,
+        numero: str = "43412",
     ) -> None:
         is_west = x_outer < x_inner
         # Galeria de pilotis de 2.6 m na borda voltada ao patio central (x=0)
@@ -541,6 +641,12 @@ def build_campus() -> None:
             add_solid_box(tijolo, xm + door_half, 0.0, z1 - t, bx1, 5.4, z1, f"{name}_sul_dir")
             concreto.add_box(xm - door_half, 3.1, z1 - t, xm + door_half, 5.4, z1)
 
+        # Placas numeradas do predio sobre as portas norte e sul (2,4 m x 0,6 m, rente a verga)
+        v0, v1 = PLACA_V[numero]
+        sul_cx = 0.5 * (door_x0 + door_x1) if has_inf_sign else xm
+        placas.add_sign_panel(sul_cx - 1.2, 3.5, sul_cx + 1.2, 4.1, z1 + 0.03, facing_pos_z=True, v0=v0, v1=v1)
+        placas.add_sign_panel(xm - 1.2, 3.5, xm + 1.2, 4.1, z0 - 0.03, facing_pos_z=False, v0=v0, v1=v1)
+
         # Parede Norte (z0) - com vao central de porta
         add_solid_box(tijolo, bx0, 0.0, z0, xm - door_half, 5.4, z0 + t, f"{name}_norte_esq")
         add_solid_box(tijolo, xm + door_half, 0.0, z0, bx1, 5.4, z0 + t, f"{name}_norte_dir")
@@ -578,10 +684,10 @@ def build_campus() -> None:
         add_solid_box(concreto, xm - 0.42, 0.0, zm - 0.42, xm + 0.42, 5.4, zm + 0.42, f"{name}_pilar_centro")
 
     # 4 blocos centrais (2 pares paralelos)
-    build_penetrable_block("bloco_43412_sul", -17.5, -5.5, 2.5, 15.5, has_inf_sign=True)
-    build_penetrable_block("bloco_43424_sul", 17.5, 5.5, 2.5, 15.5, has_inf_sign=False)
-    build_penetrable_block("bloco_43412_norte", -17.5, -5.5, -17.5, -4.5, has_inf_sign=False)
-    build_penetrable_block("bloco_43424_norte", 17.5, 5.5, -17.5, -4.5, has_inf_sign=False)
+    build_penetrable_block("bloco_43412_sul", -17.5, -5.5, 2.5, 15.5, has_inf_sign=True, numero="43412")
+    build_penetrable_block("bloco_43424_sul", 17.5, 5.5, 2.5, 15.5, numero="43424")
+    build_penetrable_block("bloco_43412_norte", -17.5, -5.5, -17.5, -4.5, numero="43412")
+    build_penetrable_block("bloco_43424_norte", 17.5, 5.5, -17.5, -4.5, numero="43424")
 
     # --- 4) Passarelas cobertas elevadas (trelica metalica + guarda-corpo, altura y >= 3.8 m) ---
     # Passarela Oeste (liga Bloco 43412 Sul <-> Norte sobre o corredor transversal)
@@ -683,6 +789,43 @@ def build_campus() -> None:
         concreto.add_box(nx0 - 0.25, nh - 0.8, nz0 - 0.25, nx1 + 0.25, nh, nz1 + 0.25, uv_scale=0.35)
         concreto.add_box(nx0 - 0.2, 3.6, nz0 - 0.2, nx1 + 0.2, 4.1, nz1 + 0.2, uv_scale=0.35)
 
+    # --- 6b) Arvores low-poly do Campus do Vale (o campus e cercado de mata) ---
+    # Tronco + 2 galhos (casca) e copa em 3 blocos escalonados (folhagem queimada).
+    # Dentro da arena so o tronco colide; as de fora ficam entre o muro e os predios vizinhos.
+    trng = random.Random(4347)
+
+    def add_tree(x: float, z: float, h: float, label: str | None) -> None:
+        tw = 0.18 + 0.03 * h
+        trunk_top = h * 0.55
+        tronco.add_box(x - tw, 0.0, z - tw, x + tw, trunk_top + 0.4, z + tw)
+        if label:
+            walls.append((x - tw - 0.05, x + tw + 0.05, z - tw - 0.05, z + tw + 0.05, label))
+        a = trng.uniform(0.0, math.pi)
+        for k in (0, 1):
+            ang = a + k * math.pi
+            bx, bz = x + math.cos(ang) * 0.55, z + math.sin(ang) * 0.55
+            tronco.add_box(bx - 0.09, trunk_top - 0.6 + k * 0.4, bz - 0.09, bx + 0.09, trunk_top + 0.3 + k * 0.4, bz + 0.09)
+        r = 0.9 + 0.16 * h
+        y = trunk_top
+        for scale_r, scale_h in ((1.0, 0.22), (0.72, 0.16), (0.42, 0.10)):
+            rr = r * scale_r * trng.uniform(0.9, 1.08)
+            hh = h * scale_h
+            ox, oz = trng.uniform(-0.15, 0.15), trng.uniform(-0.15, 0.15)
+            copa.add_box(x + ox - rr, y, z + oz - rr, x + ox + rr, y + hh, z + oz + rr)
+            y += hh
+
+    # Dentro da arena: cantos dos corredores externos (copa abaixo dos drones, que voam a ~6,2 m)
+    for x, z, label in [(-19.6, 18.6, "arvore_sudoeste"), (19.6, 18.6, "arvore_sudeste"),
+                        (-19.6, -21.8, "arvore_noroeste"), (19.6, -21.8, "arvore_nordeste")]:
+        add_tree(x, z, 4.6, label)
+    # Fora da arena: faixas entre o muro perimetral e os predios vizinhos
+    for z in [-22.0, -16.5, -11.0, -5.5, 0.0, 5.5, 11.0, 16.5, 21.0]:
+        add_tree(-24.0 + trng.uniform(-0.4, 0.4), z + trng.uniform(-1.0, 1.0), trng.uniform(6.5, 9.0), None)
+        add_tree(24.0 + trng.uniform(-0.4, 0.4), z + trng.uniform(-1.0, 1.0), trng.uniform(6.5, 9.0), None)
+    for x in [-19.0, -12.5, -6.0, 6.0, 12.5, 19.0]:
+        add_tree(x + trng.uniform(-1.0, 1.0), 23.6 + trng.uniform(-0.3, 0.3), trng.uniform(6.0, 8.0), None)
+        add_tree(x + trng.uniform(-1.0, 1.0), -28.0 + trng.uniform(-0.6, 0.6), trng.uniform(7.0, 9.5), None)
+
     # --- 7) Vegetacao pos-apocaliptica (cross-quads RGBA sem colisao, mato alto + trepadeiras) ---
     vrng = random.Random(2026)
 
@@ -738,6 +881,9 @@ def build_campus() -> None:
     metal.write(DATA_DIR / "campus_metal.obj")
     vegetacao.write(DATA_DIR / "campus_vegetacao.obj")
     placa_inf.write(DATA_DIR / "campus_placa_inf.obj")
+    placas.write(DATA_DIR / "campus_placas.obj")
+    tronco.write(DATA_DIR / "campus_tronco.obj")
+    copa.write(DATA_DIR / "campus_copa.obj")
 
     # --- Exporta src/campus_walls.inc ---
     inc_lines = [
@@ -746,7 +892,7 @@ def build_campus() -> None:
     ]
     for wx0, wx1, wz0, wz1, label in walls:
         inc_lines.append(f"{{{wx0:.3f}f, {wx1:.3f}f, {wz0:.3f}f, {wz1:.3f}f}}, // {label}\n")
-    (SRC_DIR / "campus_walls.inc").write_text("".join(inc_lines), encoding="utf-8")
+    (SRC_DIR / "campus_walls.inc").write_text("".join(inc_lines), encoding="utf-8", newline="\n")
 
     print(
         f"Campus INF gerado com sucesso:\n"
@@ -756,6 +902,8 @@ def build_campus() -> None:
         f"  metal:      {len(metal.faces)} tris\n"
         f"  vegetacao:  {len(vegetacao.faces)} tris\n"
         f"  placa_inf:  {len(placa_inf.faces)} tris\n"
+        f"  placas:     {len(placas.faces)} tris\n"
+        f"  arvores:    {len(tronco.faces)} + {len(copa.faces)} tris\n"
         f"  WallAABBs:  {len(walls)} caixas -> src/campus_walls.inc"
     )
 

@@ -13,7 +13,8 @@
 - `detalhe.png`
   - FONTE: Textura procedural original gerada por `scripts/gerar_textura_detalhe.py` (sem assets externos; ver `PROMPTS.md`). Textura padrão dos objetos sem imagem própria.
   - Licença: Original do projeto (uso e redistribuição livres)
-- `campus_tijolo.png`, `campus_concreto.png`, `campus_asfalto.png`, `campus_metal.png`, `campus_mato.png`, `placa_inf.png`
+- `campus_tijolo.png`, `campus_concreto.png`, `campus_asfalto.png`, `campus_metal.png`, `campus_mato.png`, `placa_inf.png`,
+  `placas_predios.png`, `campus_casca.png`, `campus_copa.png`
   - FONTE: Texturas procedurais originais em paleta DOOM pós-apocalíptica geradas por `tools/generate_campus_map.py` (sem assets externos; ver `PROMPTS.md`).
   - Licença: Original do projeto (uso e redistribuição livres)
 
@@ -24,7 +25,8 @@
 - `chad_skin.obj`, `chad_hair.obj`, `chad_tank.obj`, `chad_short.obj`
   - FONTE: Malhas low-poly originais geradas por `scripts/gerar_chad_obj.py` (sem assets externos; ver `PROMPTS.md`)
   - Licença: Original do projeto (uso e redistribuição livres)
-- `campus_tijolo.obj`, `campus_concreto.obj`, `campus_piso.obj`, `campus_metal.obj`, `campus_vegetacao.obj`, `campus_placa_inf.obj`
+- `campus_tijolo.obj`, `campus_concreto.obj`, `campus_piso.obj`, `campus_metal.obj`, `campus_vegetacao.obj`, `campus_placa_inf.obj`,
+  `campus_placas.obj`, `campus_tronco.obj`, `campus_copa.obj`
   - FONTE: Malhas 3D originais do Campus do Vale da UFRGS (INF / Bloco IV — 4 blocos penetráveis, passarelas, props, vegetação cross-quad e entorno imediato) geradas por `tools/generate_campus_map.py` (sem assets externos; ver `PROMPTS.md`).
   - Licença: Original do projeto (uso e redistribuição livres)
 
@@ -32,9 +34,13 @@
 Baixados da Poly Pizza (https://poly.pizza) em 2026-12-06 e convertidos por `scripts/converter_glb_obj.py`
 (pose de repouso do esqueleto, escala em metros, frente para -Z, origem nos pés).
 Licença de todos: CC0 1.0 (Public Domain — https://creativecommons.org/publicdomain/zero/1.0/; crédito não obrigatório).
-- `teodora.obj`, `teodora.mtl`, `teodora.png`
+- `teodora_corpo.obj`, `teodora_cabeca.obj`, `teodora_cauda.obj`, `teodora_pata_de.obj`, `teodora_pata_dd.obj`,
+  `teodora_pata_te.obj`, `teodora_pata_td.obj`, `teodora_partes.txt`, `teodora.mtl`, `teodora.png`
   - FONTE: "Cat", Quaternius — https://poly.pizza/m/qKICY6xla2
   - Alteração: as cores cinza do atlas de textura foram trocadas por laranja, creme e marrom (opção `cor=` do conversor).
+  - Alteração: a malha foi separada em 7 partes rígidas pelos pesos de skinning do esqueleto
+    (`scripts/separar_partes_glb.py`), com o pivô de cada parte em `teodora_partes.txt`, para a animação hierárquica
+    de cauda, cabeça e patas no jogo.
 - `betinha_casual.obj`, `betinha_casual.mtl`, `betinha_casual.png`
   - FONTE: "Woman Casual", Quaternius — https://poly.pizza/m/jpKRgGDxhk
   - Alteração: atlas de cores gerado pelo conversor a partir das cores dos materiais.

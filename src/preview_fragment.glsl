@@ -14,6 +14,9 @@ uniform float uTile;
 // Caixas texturizadas: uTile e repeticoes por metro e o UV vem do tamanho da face.
 uniform bool uBoxUV;
 uniform vec3 uObjectScale;
+// Material Blinn-Phong do objeto: ks (intensidade especular) e q (expoente de brilho).
+uniform float uKs;
+uniform float uShininess;
 
 vec2 boxUV() {
     // Projecao planar pela face: coordenadas do objeto escaladas pelo tamanho real
@@ -96,12 +99,13 @@ void main() {
     vec3 ambient=vec3(.24,.19,.18);
     float diffuse=(uSmoke == 3) ? abs(dot(n,l)) : max(dot(n,l),0.0);
     vec3 h=normalize(l+v);
-    float specular=(uSmoke != 3 && diffuse>0.0)?pow(max(dot(n,h),0.0),24.0):0.0;
+    float specular=(uSmoke != 3 && diffuse>0.0)?pow(max(dot(n,h),0.0),uShininess):0.0;
     vec3 light=ambient+vec3(.70,.56,.44)*diffuse;
     // Reflexos avermelhados discretos nas galerias do Campus em ruinas.
     float redLamp=(.5+.5*cos(vWorldPos.z*.55))*exp(-abs(abs(vWorldPos.x)-6.5)*.30);
     light+=vec3(.20,.035,.018)*redLamp;
-    vec3 result=uColor*tex*light+vec3(.28,.22,.17)*specular;
+    // Cor especular = cor quente da luz (1,.79,.61) escalada pelo ks do material.
+    vec3 result=uColor*tex*light+uKs*vec3(1.0,.79,.61)*specular;
 
     float d=length(vWorldPos-uCameraPosition);
     // Sem neblina na 3a camera ortografica top-down (y > 20 m) para manter o minimapa nitido.

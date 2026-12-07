@@ -1,0 +1,8 @@
+# Pivos (metros, espaco do modelo) das partes de teodora; gerado por scripts/separar_partes_glb.py
+corpo -0.00000 0.26551 0.19910
+cabeca 0.00000 0.44181 -0.15064
+cauda -0.00000 0.44977 0.59969
+pata_de -0.15260 0.26471 -0.05096
+pata_dd 0.15260 0.26471 -0.05096
+pata_te -0.15260 0.26630 0.44915
+pata_td 0.15260 0.26630 0.44915

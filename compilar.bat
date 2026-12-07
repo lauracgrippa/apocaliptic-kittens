@@ -1,5 +1,6 @@
 @echo off
-REM Compila o projeto (main e apocaliptic_preview) com o g++ do MSYS2 MinGW64.
+REM Compila o jogo (apocaliptic_preview) com o g++ do MSYS2 MinGW64.
+REM O main do laboratorio continua disponivel: cmake --build build-mingw-Debug --target main
 REM Uso:
 REM   compilar.bat            compila em Debug
 REM   compilar.bat release    compila em Release
@@ -38,7 +39,7 @@ cmake --build "%BUILD_DIR%" -j %NUMBER_OF_PROCESSORS% || (
 )
 
 echo.
-echo Compilado com sucesso: bin\%BUILD_TYPE%\main.exe e bin\%BUILD_TYPE%\apocaliptic_preview.exe
+echo Compilado com sucesso: bin\%BUILD_TYPE%\apocaliptic_preview.exe
 
 if defined RUN (
   cd /d "%~dp0bin\%BUILD_TYPE%"

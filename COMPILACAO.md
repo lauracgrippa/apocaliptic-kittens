@@ -1,3 +1,20 @@
+# Resumo
+
+O alvo padrão em todas as plataformas é o jogo (`apocaliptic_preview`). O
+`main` do código base do laboratório continua compilável como alvo separado.
+O executável deve rodar de dentro da sua pasta (`bin/Debug`, `bin/Release`,
+`bin/Linux` ou `bin/macOS`), pois os caminhos de `data/` são relativos.
+
+| Plataforma | Compilar o jogo | Compilar e executar o jogo | main do laboratório |
+|---|---|---|---|
+| Linux (Makefile) | `make` | `make run` | `make main` / `make run-main` |
+| Linux/macOS (CMake) | `cmake -B build -S . && cmake --build build` | `cmake --build build --target run` | `cmake --build build --target run_main` |
+| macOS (Makefile) | `make -f Makefile.macOS` | `make -f Makefile.macOS run` | `make -f Makefile.macOS run-main` |
+| Windows (MSYS2 MinGW64) | `compilar.bat` | `compilar.bat run` | `cmake --build build-mingw-Debug --target main` |
+
+O jogo também aceita `--self-test` (verificações automáticas, código de saída 0
+quando tudo passa).
+
 # Linux
 
 Para compilar e executar este projeto no Linux, primeiro você precisa
@@ -52,8 +69,9 @@ cmake --build build -- run   # Re-compila e executa
 ## Linux com Makefile
 
 Abra um terminal, navegue até a pasta onde está este código fonte, e execute
-o comando "make" para compilar. Para executar o código compilado, execute o
-comando "make run".
+o comando "make" para compilar o jogo. Para executar o jogo, execute o
+comando "make run". O main do laboratório é compilado com "make main" e
+executado com "make run-main".
 
 ## Linux com VSCode
 
@@ -91,16 +109,30 @@ brew install glfw
 
 ## macOS com Makefile
 Abra um terminal, navegue até a pasta onde está este código fonte, e execute
-o comando "make -f Makefile.macOS" para compilar. Para executar o código
-compilado, execute o comando "make -f Makefile.macOS run".
+o comando "make -f Makefile.macOS" para compilar o jogo. Para executar o jogo,
+execute o comando "make -f Makefile.macOS run". O SDK é descoberto com
+`xcrun --show-sdk-path`, então é preciso ter as Command Line Tools do Xcode
+(`xcode-select --install`). O main do laboratório é compilado com
+"make -f Makefile.macOS main" e executado com "make -f Makefile.macOS run-main".
 
 ## macOS com CMake
-Você utiliza macOS e conseguiu utilizar o CMake para compilar este projeto?
-Então mande um e-mail para o professor em <eslgastal@inf.ufrgs.br> com
-as alterações necessárias no CMakeLists.txt e uma lista de instruções
-para colocar neste LEIAME.txt .
+Com o GLFW do Homebrew instalado, os mesmos comandos do Linux funcionam:
+
+```zsh
+cmake -B build -S .
+cmake --build build --target run
+```
+
+O executável fica em `bin/macOS`.
 
 # Windows
+
+## Windows com MSYS2 MinGW64 (compilar.bat)
+
+Com o MSYS2 instalado em `C:\msys64` e o compilador do ambiente MINGW64
+(`pacman -S mingw-w64-x86_64-gcc`), além do CMake no PATH, basta executar
+`compilar.bat` (Debug), `compilar.bat release` ou `compilar.bat run`
+(compila e executa o jogo). O executável fica em `bin\Debug` ou `bin\Release`.
 
 ## Windows com VSCode (Visual Studio Code)
 
