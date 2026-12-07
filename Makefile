@@ -3,6 +3,7 @@
 #   make run       compila e executa o jogo
 #   make main      compila o main do código base do laboratório
 #   make run-main  compila e executa o main do laboratório
+#   make pacote    monta bin/pacote/ApocalipticKittens (exe + data/ + shaders) e o .zip
 #   make clean     remove os executáveis
 
 ./bin/Linux/apocaliptic_preview: src/* include/* CMakeLists.txt CMakePresets.json
@@ -13,7 +14,7 @@
 	cmake --preset default-config
 	cmake --build --preset default-build --target main
 
-.PHONY: clean run preview run-preview main run-main
+.PHONY: clean run preview run-preview main run-main pacote
 preview: ./bin/Linux/apocaliptic_preview
 main: ./bin/Linux/main
 
@@ -27,3 +28,6 @@ run-preview: run
 
 run-main: ./bin/Linux/main
 	cd bin/Linux && ./main
+
+pacote: ./bin/Linux/apocaliptic_preview
+	cmake --build --preset default-build --target pacote

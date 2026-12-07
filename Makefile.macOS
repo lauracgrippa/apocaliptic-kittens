@@ -3,6 +3,7 @@
 #   make -f Makefile.macOS run       compila e executa o jogo
 #   make -f Makefile.macOS main      compila o main do código base do laboratório
 #   make -f Makefile.macOS run-main  compila e executa o main do laboratório
+#   make -f Makefile.macOS pacote    monta bin/pacote/ApocalipticKittens (exe + data/ + shaders) e o .zip
 
 # SDK descoberto pelo xcrun, em vez de um caminho fixo de versão.
 SDK := $(shell xcrun --show-sdk-path)
@@ -26,7 +27,7 @@ bin/macOS/glad.o: src/glad.c
 ./bin/macOS/main: $(MAIN_SRC) bin/macOS/glad.o include/*.h
 	$(CXX) -std=c++17 $(CXXFLAGS) -o ./bin/macOS/main $(MAIN_SRC) bin/macOS/glad.o $(LIBS)
 
-.PHONY: all clean run preview run-preview main run-main
+.PHONY: all clean run preview run-preview main run-main pacote
 clean:
 	rm -rf bin/macOS/main bin/macOS/apocaliptic_preview bin/macOS/*.o bin/macOS/*.dSYM
 
@@ -40,3 +41,11 @@ run-preview: run
 
 run-main: ./bin/macOS/main
 	cd bin/macOS && ./main
+
+pacote: ./bin/macOS/apocaliptic_preview
+	rm -rf bin/pacote/ApocalipticKittens bin/pacote/ApocalipticKittens-Darwin.zip
+	mkdir -p bin/pacote/ApocalipticKittens/src
+	cp bin/macOS/apocaliptic_preview bin/pacote/ApocalipticKittens/
+	cp -R data bin/pacote/ApocalipticKittens/data
+	cp src/preview_vertex.glsl src/preview_fragment.glsl bin/pacote/ApocalipticKittens/src/
+	cd bin/pacote && zip -qr ApocalipticKittens-Darwin.zip ApocalipticKittens

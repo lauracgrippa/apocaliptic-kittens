@@ -644,3 +644,20 @@ Partes criadas/alteradas por IA (`src/preview.cpp`):
 - o minimapa enquadra o mapa da fase mantendo a proporção da janela;
 - o HUD mostra o nome do mapa (`UFRGS // FASE N // CAMPUS DO VALE` ou `CORREDOR DO INF`);
 - testes 131–139 no `--self-test`: alternância, perímetro e ponto de partida de cada mapa, entidades dentro do mapa e fora das paredes em 60 sementes × 4 fases, curvas dos drones, minimapa e troca de mapa na vitória.
+
+## Pacote portátil do jogo (2026-12-07)
+
+Ferramenta de IA utilizada: Claude Code (Claude Opus 5.5).
+
+Prompts do usuário (knorst):
+- `Claude, trouxe o .exe isolado mas não abriu, no terminal falava algo de shaders`
+- `Pode dar push, pode fazer o empacotamento tb`
+
+Partes criadas/alteradas por IA:
+- `src/preview.cpp`:
+  - caminhos de assets agora relativos à raiz do jogo (`data/...`, `src/preview_*.glsl`), sem o prefixo `../../`;
+  - `entrarNaRaizDoJogo` procura a pasta com `data/` e os shaders no diretório atual, na pasta do executável e dois níveis acima de cada um, e entra nela; se não achar, mostra uma mensagem clara e sai com código 2;
+  - `--capture` continua relativo ao diretório de onde o jogo foi chamado.
+- `CMakeLists.txt`: alvo `pacote`, que monta `bin/pacote/ApocalipticKittens` (executável + `data/` + shaders) e o `.zip`.
+- `Makefile` (`make pacote`), `Makefile.macOS` (`make -f Makefile.macOS pacote`) e `compilar.bat` (`compilar.bat pacote`, em Release).
+- `COMPILACAO.md`: seção "Pacote portátil" e texto sobre onde o jogo procura os assets.

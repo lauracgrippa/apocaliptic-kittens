@@ -18,6 +18,7 @@
 #include <array>
 #include <cstdlib>
 #include <cmath>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <random>
@@ -43,7 +44,7 @@ bool loadObjVertices(const std::string& file, std::vector<Vertex>& data, ObjStat
     std::vector<tinyobj::shape_t> shapes;
     std::vector<tinyobj::material_t> materials;
     std::string warning, error;
-    if (!tinyobj::LoadObj(&attrib, &shapes, &materials, &warning, &error, file.c_str(), "../../data/", true)) {
+    if (!tinyobj::LoadObj(&attrib, &shapes, &materials, &warning, &error, file.c_str(), "data/", true)) {
         std::cerr << "OBJ nao encontrado: " << file << " " << error << '\n'; return false;
     }
     ObjStats st;
@@ -107,6 +108,27 @@ struct Mesh {
     void destroy() { if(vbo)glDeleteBuffers(1,&vbo);if(vao)glDeleteVertexArrays(1,&vao); }
 };
 
+// Os caminhos de assets sao relativos a raiz do jogo (a pasta com data/ e src/preview_*.glsl).
+// Na inicializacao, o jogo entra nessa pasta, procurando-a no diretorio atual, na pasta do
+// executavel e dois niveis acima de cada um (bin/Debug -> raiz do repositorio). Assim ele roda
+// a partir do repositorio, do pacote portatil (exe ao lado de data/) ou por duplo clique.
+bool ehRaizDoJogo(const std::filesystem::path& p){
+    std::error_code ec;
+    return std::filesystem::exists(p/"data"/"cube.obj",ec)&&std::filesystem::exists(p/"src"/"preview_vertex.glsl",ec);
+}
+bool entrarNaRaizDoJogo(const char* argv0){
+    namespace fs=std::filesystem;
+    std::error_code ec;
+    std::vector<fs::path> bases{fs::current_path(ec)};
+    fs::path exe=fs::read_symlink("/proc/self/exe",ec);  // Linux; em outros sistemas usa argv[0]
+    if(ec||exe.empty())exe=fs::absolute(fs::u8path(argv0?argv0:""),ec);
+    if(!exe.empty())bases.push_back(exe.parent_path());
+    for(const auto& b:bases)
+        for(const fs::path& c:{b,b/".."/".."})
+            if(ehRaizDoJogo(c)){fs::current_path(c,ec);if(!ec)return true;}
+    return false;
+}
+
 std::string read_text(const std::string& path) {
     std::ifstream f(path); if(!f) return {};
     std::ostringstream s; s<<f.rdbuf(); return s.str();
@@ -119,8 +141,8 @@ GLuint compile(GLenum type, const std::string& source) {
     return s;
 }
 GLuint create_program() {
-    auto vs=compile(GL_VERTEX_SHADER,read_text("../../src/preview_vertex.glsl"));
-    auto fs=compile(GL_FRAGMENT_SHADER,read_text("../../src/preview_fragment.glsl"));
+    auto vs=compile(GL_VERTEX_SHADER,read_text("src/preview_vertex.glsl"));
+    auto fs=compile(GL_FRAGMENT_SHADER,read_text("src/preview_fragment.glsl"));
     if(!vs||!fs) return 0;
     GLuint id=glCreateProgram();glAttachShader(id,vs);glAttachShader(id,fs);glLinkProgram(id);
     GLint ok=0;glGetProgramiv(id,GL_LINK_STATUS,&ok);
@@ -201,42 +223,42 @@ struct Render {
     glm::vec3 currentCam{0,1,10};
     bool init(){
         program=create_program();if(!program)return false;
-        if(!cube.load("../../data/cube.obj")||!sphere.load("../../data/sphere.obj")||
-           !chadSkin.load("../../data/chad_skin.obj")||!chadHair.load("../../data/chad_hair.obj")||
-           !chadTank.load("../../data/chad_tank.obj")||!chadShort.load("../../data/chad_short.obj"))return false;
+        if(!cube.load("data/cube.obj")||!sphere.load("data/sphere.obj")||
+           !chadSkin.load("data/chad_skin.obj")||!chadHair.load("data/chad_hair.obj")||
+           !chadTank.load("data/chad_tank.obj")||!chadShort.load("data/chad_short.obj"))return false;
         const char* betinhaFiles[BETINHA_MODELS]={"betinha_casual","betinha_vestido","betinha_loira"};
         for(int i=0;i<TEODORA_PARTES;i++)
-            if(!teodora[i].load(std::string("../../data/teodora_")+TEODORA_ARQUIVOS[i]+".obj"))return false;
-        if(!loadPivots("../../data/teodora_partes.txt",teodoraPivo))return false;
-        if(!drone.load("../../data/drone.obj")||!churu.load("../../data/churu.obj"))return false;
-        teodoraTex=load_texture("../../data/teodora.png",true);
-        droneTex=load_texture("../../data/drone.png",true);
-        churuTex=load_texture("../../data/churu.png",true);
+            if(!teodora[i].load(std::string("data/teodora_")+TEODORA_ARQUIVOS[i]+".obj"))return false;
+        if(!loadPivots("data/teodora_partes.txt",teodoraPivo))return false;
+        if(!drone.load("data/drone.obj")||!churu.load("data/churu.obj"))return false;
+        teodoraTex=load_texture("data/teodora.png",true);
+        droneTex=load_texture("data/drone.png",true);
+        churuTex=load_texture("data/churu.png",true);
         for(int i=0;i<BETINHA_MODELS;i++){
-            std::string base=std::string("../../data/")+betinhaFiles[i];
+            std::string base=std::string("data/")+betinhaFiles[i];
             if(!betinha[i].load(base+".obj"))return false;
             betinhaTex[i]=load_texture((base+".png").c_str(),true);
             if(!betinhaTex[i])return false;
         }
         if(!teodoraTex||!droneTex||!churuTex)return false;
-        groundTex=load_texture("../../data/rocky_terrain_02_diff_1k.jpg");
-        brickTex=load_texture("../../data/red_brick_diff_1k.jpg");
-        metalTex=load_texture("../../data/metal.png");
-        detailTex=load_texture("../../data/detalhe.png");
-        if(!campusTijolo.load("../../data/campus_tijolo.obj")||!campusConcreto.load("../../data/campus_concreto.obj")||
-           !campusPiso.load("../../data/campus_piso.obj")||!campusMetal.load("../../data/campus_metal.obj")||
-           !campusVegetacao.load("../../data/campus_vegetacao.obj")||!campusPlacaInf.load("../../data/campus_placa_inf.obj")||
-           !campusPlacas.load("../../data/campus_placas.obj")||!campusTronco.load("../../data/campus_tronco.obj")||
-           !campusCopa.load("../../data/campus_copa.obj"))return false;
-        campusTijoloTex=load_texture("../../data/campus_tijolo.png");
-        campusConcretoTex=load_texture("../../data/campus_concreto.png");
-        campusPisoTex=load_texture("../../data/campus_asfalto.png");
-        campusMetalTex=load_texture("../../data/campus_metal.png");
-        campusMatoTex=load_texture("../../data/campus_mato.png",true);
-        placaInfTex=load_texture("../../data/placa_inf.png",true);
-        placasTex=load_texture("../../data/placas_predios.png",true);
-        cascaTex=load_texture("../../data/campus_casca.png");
-        copaTex=load_texture("../../data/campus_copa.png");
+        groundTex=load_texture("data/rocky_terrain_02_diff_1k.jpg");
+        brickTex=load_texture("data/red_brick_diff_1k.jpg");
+        metalTex=load_texture("data/metal.png");
+        detailTex=load_texture("data/detalhe.png");
+        if(!campusTijolo.load("data/campus_tijolo.obj")||!campusConcreto.load("data/campus_concreto.obj")||
+           !campusPiso.load("data/campus_piso.obj")||!campusMetal.load("data/campus_metal.obj")||
+           !campusVegetacao.load("data/campus_vegetacao.obj")||!campusPlacaInf.load("data/campus_placa_inf.obj")||
+           !campusPlacas.load("data/campus_placas.obj")||!campusTronco.load("data/campus_tronco.obj")||
+           !campusCopa.load("data/campus_copa.obj"))return false;
+        campusTijoloTex=load_texture("data/campus_tijolo.png");
+        campusConcretoTex=load_texture("data/campus_concreto.png");
+        campusPisoTex=load_texture("data/campus_asfalto.png");
+        campusMetalTex=load_texture("data/campus_metal.png");
+        campusMatoTex=load_texture("data/campus_mato.png",true);
+        placaInfTex=load_texture("data/placa_inf.png",true);
+        placasTex=load_texture("data/placas_predios.png",true);
+        cascaTex=load_texture("data/campus_casca.png");
+        copaTex=load_texture("data/campus_copa.png");
         if(!campusTijoloTex||!campusConcretoTex||!campusPisoTex||!campusMetalTex||!campusMatoTex||!placaInfTex||
            !placasTex||!cascaTex||!copaTex)return false;
         glUseProgram(program);
@@ -1725,6 +1747,13 @@ int main(int argc,char**argv){
     // --olhar ex ey ez fx fy fz (capturas do cenario): camera livre em (e) olhando para (f).
     if(a=="--olhar"&&i+6<argc){hasLook=true;for(float& v:lookArgs)v=std::strtof(argv[++i],nullptr);}
  }
+ // A captura continua relativa ao diretorio de onde o jogo foi chamado.
+ if(!capture.empty()){std::error_code ec;auto abs=std::filesystem::absolute(capture,ec);if(!ec)capture=abs.string();}
+ if(!entrarNaRaizDoJogo(argc>0?argv[0]:nullptr)){
+   std::cerr<<"Assets nao encontrados: o jogo precisa das pastas data/ e src/ (shaders preview_*.glsl)\n"
+              "ao lado do executavel ou dois niveis acima dele (bin/Debug no repositorio).\n";
+   return 2;
+ }
  if(!selfTest)std::cout<<"Semente: "<<seed<<(hasSeed?" (fixa)":"")<<"  (use --seed "<<seed<<" para repetir)\n";
  if(selfTest){
    Game test(1234);
@@ -1797,19 +1826,19 @@ int main(int argc,char**argv){
    // OBJ loader: authored vn/vt are used when present; flat normals only as a fallback.
    {
      std::vector<Vertex> vs;ObjStats os;
-     if(!loadObjVertices("../../data/sphere.obj",vs,&os))return 67;
+     if(!loadObjVertices("data/sphere.obj",vs,&os))return 67;
      if(os.authoredNormals!=vs.size())return 68;
      for(const auto& v:vs)if(glm::dot(v.n,glm::normalize(v.p))<.95f)return 69; // smooth: n follows the surface
-     if(!loadObjVertices("../../data/cube.obj",vs,&os))return 70;
+     if(!loadObjVertices("data/cube.obj",vs,&os))return 70;
      if(os.authoredNormals!=0)return 71;
      for(const auto& v:vs){glm::vec3 a=glm::abs(v.n);if(std::max(a.x,std::max(a.y,a.z))<.999f)return 72;} // flat fallback
-     if(!loadObjVertices("../../data/chad_skin.obj",vs,&os))return 73;
+     if(!loadObjVertices("data/chad_skin.obj",vs,&os))return 73;
      if(os.authoredUVs!=vs.size()||os.authoredNormals!=vs.size())return 74;
      // Converted CC0 models: every corner has its own normal and atlas UV, feet at y=0.
      float teodoraMinY=1e9f;
      for(const char* f:{"teodora_corpo","teodora_cabeca","teodora_cauda","teodora_pata_de","teodora_pata_dd",
                         "teodora_pata_te","teodora_pata_td","betinha_casual","betinha_vestido","betinha_loira","drone","churu"}){
-       if(!loadObjVertices(std::string("../../data/")+f+".obj",vs,&os))return 75;
+       if(!loadObjVertices(std::string("data/")+f+".obj",vs,&os))return 75;
        if(os.authoredUVs!=vs.size()||os.authoredNormals!=vs.size())return 76;
        float minY=1e9f;for(const auto& v:vs){minY=std::min(minY,v.p.y);if(v.uv.x<0||v.uv.x>1||v.uv.y<0||v.uv.y>1)return 77;}
        // Teodora: so a uniao das partes (as patas) toca o chao.
@@ -1822,7 +1851,7 @@ int main(int argc,char**argv){
    // Teodora em partes: pivos lidos, patas simetricas, pose neutra = malha inteira, trote em pares diagonais.
    {
      Render rr;
-     if(!loadPivots("../../data/teodora_partes.txt",rr.teodoraPivo))return 127;
+     if(!loadPivots("data/teodora_partes.txt",rr.teodoraPivo))return 127;
      const glm::vec3* pv=rr.teodoraPivo;
      if(std::abs(pv[T_PATA_DE].x+pv[T_PATA_DD].x)>1e-3f||std::abs(pv[T_PATA_TE].x+pv[T_PATA_TD].x)>1e-3f)return 127;
      if(pv[T_CABECA].z>=pv[T_CORPO].z||pv[T_CAUDA].z<=pv[T_CORPO].z)return 127; // cabeca na frente (-Z), cauda atras
@@ -2095,7 +2124,7 @@ int main(int argc,char**argv){
      std::vector<Vertex> vs;ObjStats os;
      for(const char* f:{"campus_tijolo","campus_concreto","campus_piso","campus_metal","campus_vegetacao","campus_placa_inf",
                         "campus_placas","campus_tronco","campus_copa"}){
-       if(!loadObjVertices(std::string("../../data/")+f+".obj",vs,&os))return 121;
+       if(!loadObjVertices(std::string("data/")+f+".obj",vs,&os))return 121;
        if(os.authoredUVs!=vs.size()||os.authoredNormals!=vs.size())return 121;
      }
      auto w=makeWalls();
