@@ -14,8 +14,10 @@ set(SOURCES
   src/glad.c
 )
 
-# Protótipo "Apocaliptic Kittens" (originalmente em legacy/*.zip).
-# Executável separado, que reutiliza as mesmas bibliotecas.
+# Jogo "Apocaliptic Kittens" (originalmente em legacy/*.zip). É o alvo
+# padrão: "cmake --build build" compila só o jogo e o alvo "run" o executa.
+# O main do código base do laboratório continua disponível com
+# "cmake --build build --target main".
 set(PREVIEW_SOURCES
   src/preview.cpp
   src/collisions.cpp
@@ -25,7 +27,7 @@ set(PREVIEW_SOURCES
   src/glad.c
 )
 
-cmake_minimum_required(VERSION 3.5.0)
+cmake_minimum_required(VERSION 3.10)
 
 project(LAB_FCG VERSION 1.0.0)
 
@@ -36,6 +38,8 @@ set(CMAKE_CXX_EXTENSIONS        OFF)
 if(WIN32)
   set(CMAKE_RUNTIME_OUTPUT_DIRECTORY_DEBUG   "${PROJECT_SOURCE_DIR}/bin/Debug")
   set(CMAKE_RUNTIME_OUTPUT_DIRECTORY_RELEASE "${PROJECT_SOURCE_DIR}/bin/Release")
+elseif(APPLE)
+  set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${PROJECT_SOURCE_DIR}/bin/macOS")
 elseif(UNIX)
   set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${PROJECT_SOURCE_DIR}/bin/Linux")
 endif()
@@ -66,7 +70,7 @@ Por favor, atualize a lista de arquivos fonte no arquivo CMakeLists.txt.")
   endif()
 endforeach()
 
-add_executable(${EXECUTABLE_NAME} ${SOURCES})
+add_executable(${EXECUTABLE_NAME} EXCLUDE_FROM_ALL ${SOURCES})
 
 target_include_directories(${EXECUTABLE_NAME} BEFORE PRIVATE ${PROJECT_SOURCE_DIR}/include)
 
@@ -74,6 +78,22 @@ set(PREVIEW_EXECUTABLE_NAME apocaliptic_preview)
 add_executable(${PREVIEW_EXECUTABLE_NAME} ${PREVIEW_SOURCES})
 target_include_directories(${PREVIEW_EXECUTABLE_NAME} BEFORE PRIVATE ${PROJECT_SOURCE_DIR}/include)
 set_target_properties(${PREVIEW_EXECUTABLE_NAME} PROPERTIES CXX_STANDARD 17)
+set_property(DIRECTORY ${PROJECT_SOURCE_DIR} PROPERTY VS_STARTUP_PROJECT ${PREVIEW_EXECUTABLE_NAME})
+
+# Alvos para executar a partir da pasta do executável (os caminhos de
+# data/ são relativos: ../../data). "run" e "run_preview" executam o jogo;
+# "run_main" executa o main do laboratório.
+add_custom_target(run
+    COMMAND ${CMAKE_COMMAND} -E chdir $<TARGET_FILE_DIR:${PREVIEW_EXECUTABLE_NAME}> $<TARGET_FILE:${PREVIEW_EXECUTABLE_NAME}>
+    DEPENDS ${PREVIEW_EXECUTABLE_NAME}
+    USES_TERMINAL
+)
+add_custom_target(run_preview DEPENDS run)
+add_custom_target(run_main
+    COMMAND ${CMAKE_COMMAND} -E chdir $<TARGET_FILE_DIR:${EXECUTABLE_NAME}> $<TARGET_FILE:${EXECUTABLE_NAME}>
+    DEPENDS ${EXECUTABLE_NAME}
+    USES_TERMINAL
+)
 
 if(WIN32)
 
@@ -126,22 +146,27 @@ if(WIN32)
     target_link_libraries(${PREVIEW_EXECUTABLE_NAME} -static)
   endif()
 
+elseif(APPLE)
+
+  # macOS: GLFW instalado pelo Homebrew (brew install glfw).
+  target_compile_options(${EXECUTABLE_NAME} PRIVATE -Wall -Wno-unused-function -Wno-deprecated-declarations)
+  target_compile_options(${PREVIEW_EXECUTABLE_NAME} PRIVATE -Wall -Wno-unused-function -Wno-deprecated-declarations)
+  find_library(GLFW_LIBRARY NAMES glfw glfw3 HINTS /opt/homebrew/lib /usr/local/lib)
+  if(NOT GLFW_LIBRARY)
+    message(FATAL_ERROR "GLFW não encontrado. Instale com: brew install glfw")
+  endif()
+  find_library(OPENGL_FRAMEWORK OpenGL)
+  find_library(COCOA_FRAMEWORK Cocoa)
+  find_library(IOKIT_FRAMEWORK IOKit)
+  find_library(COREVIDEO_FRAMEWORK CoreVideo)
+  foreach(target_name IN ITEMS ${EXECUTABLE_NAME} ${PREVIEW_EXECUTABLE_NAME})
+    target_link_libraries(${target_name} ${GLFW_LIBRARY} ${OPENGL_FRAMEWORK} ${COCOA_FRAMEWORK} ${IOKIT_FRAMEWORK} ${COREVIDEO_FRAMEWORK})
+  endforeach()
+
 elseif(UNIX)
 
   target_compile_options(${EXECUTABLE_NAME} PRIVATE -Wall -Wno-unused-function)
   target_compile_options(${PREVIEW_EXECUTABLE_NAME} PRIVATE -Wall -Wno-unused-function)
-
-  # Add custom target for 'run'
-  add_custom_target(run
-      COMMAND ${CMAKE_COMMAND} -E chdir ${CMAKE_RUNTIME_OUTPUT_DIRECTORY} ./main
-      DEPENDS main
-      USES_TERMINAL
-  )
-  add_custom_target(run_preview
-      COMMAND ${CMAKE_COMMAND} -E chdir ${CMAKE_RUNTIME_OUTPUT_DIRECTORY} ./${PREVIEW_EXECUTABLE_NAME}
-      DEPENDS ${PREVIEW_EXECUTABLE_NAME}
-      USES_TERMINAL
-  )
 
   find_package(OpenGL REQUIRED)
   find_package(X11 REQUIRED)

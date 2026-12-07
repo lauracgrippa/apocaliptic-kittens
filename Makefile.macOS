@@ -1,29 +1,42 @@
-SDK = /Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk
+# macOS: precisa do GLFW do Homebrew (brew install glfw). Ver COMPILACAO.md.
+#   make -f Makefile.macOS           compila o jogo (bin/macOS/apocaliptic_preview)
+#   make -f Makefile.macOS run       compila e executa o jogo
+#   make -f Makefile.macOS main      compila o main do código base do laboratório
+#   make -f Makefile.macOS run-main  compila e executa o main do laboratório
+
+# SDK descoberto pelo xcrun, em vez de um caminho fixo de versão.
+SDK := $(shell xcrun --show-sdk-path)
 CXX = xcrun clang++ -isysroot $(SDK)
 CC = xcrun clang -isysroot $(SDK)
 CXXFLAGS = -Wall -Wno-deprecated-declarations -Wno-unused-function -g -I./include
 LIBS = -framework OpenGL -framework Cocoa -framework IOKit -framework CoreVideo -L/opt/homebrew/lib -L/usr/local/lib -lglfw
 
-all: ./bin/macOS/main
+PREVIEW_SRC = src/preview.cpp src/collisions.cpp src/overlay.cpp src/tiny_obj_loader.cpp src/stb_image.cpp
+MAIN_SRC = src/main.cpp src/correcao.cpp src/collisions.cpp src/overlay.cpp src/buildtriangles.cpp src/textrendering.cpp src/tiny_obj_loader.cpp src/stb_image.cpp
 
-./bin/macOS/main: src/main.cpp src/correcao.cpp src/collisions.cpp src/overlay.cpp src/buildtriangles.cpp src/glad.c src/textrendering.cpp src/tiny_obj_loader.cpp src/stb_image.cpp include/*.h
+all: ./bin/macOS/apocaliptic_preview
+
+bin/macOS/glad.o: src/glad.c
 	mkdir -p bin/macOS
 	$(CC) -c src/glad.c -I./include -o bin/macOS/glad.o
-	$(CXX) -std=c++17 $(CXXFLAGS) -o ./bin/macOS/main src/main.cpp src/correcao.cpp src/collisions.cpp src/overlay.cpp src/buildtriangles.cpp src/textrendering.cpp src/tiny_obj_loader.cpp src/stb_image.cpp bin/macOS/glad.o $(LIBS)
 
-./bin/macOS/apocaliptic_preview: src/preview.cpp src/collisions.cpp src/overlay.cpp src/glad.c src/tiny_obj_loader.cpp src/stb_image.cpp include/*.h
-	mkdir -p bin/macOS
-	$(CC) -c src/glad.c -I./include -o bin/macOS/glad.o
-	$(CXX) -std=c++17 $(CXXFLAGS) -o ./bin/macOS/apocaliptic_preview src/preview.cpp src/collisions.cpp src/overlay.cpp src/tiny_obj_loader.cpp src/stb_image.cpp bin/macOS/glad.o $(LIBS)
+./bin/macOS/apocaliptic_preview: $(PREVIEW_SRC) src/*.inc bin/macOS/glad.o include/*.h
+	$(CXX) -std=c++17 $(CXXFLAGS) -o ./bin/macOS/apocaliptic_preview $(PREVIEW_SRC) bin/macOS/glad.o $(LIBS)
 
-.PHONY: clean run preview run-preview
+./bin/macOS/main: $(MAIN_SRC) bin/macOS/glad.o include/*.h
+	$(CXX) -std=c++17 $(CXXFLAGS) -o ./bin/macOS/main $(MAIN_SRC) bin/macOS/glad.o $(LIBS)
+
+.PHONY: all clean run preview run-preview main run-main
 clean:
 	rm -rf bin/macOS/main bin/macOS/apocaliptic_preview bin/macOS/*.o bin/macOS/*.dSYM
 
-run: ./bin/macOS/main
-	cd bin/macOS && ./main
-
 preview: ./bin/macOS/apocaliptic_preview
+main: ./bin/macOS/main
 
-run-preview: ./bin/macOS/apocaliptic_preview
+run: ./bin/macOS/apocaliptic_preview
 	cd bin/macOS && ./apocaliptic_preview
+
+run-preview: run
+
+run-main: ./bin/macOS/main
+	cd bin/macOS && ./main
