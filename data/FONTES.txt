@@ -55,3 +55,5 @@ Licença de todos: CC0 1.0 (Public Domain — https://creativecommons.org/public
 - `churu.obj`, `churu.mtl`, `churu.png`
   - FONTE: "Sausage", Kenney (Food Kit) — https://poly.pizza/m/8PqrTVhIqB
   - Alteração: atlas de cores gerado pelo conversor a partir da cor do material.
+- `droplet.obj`
+  - FONTE: asset procedural original gerado por `tools/generate_droplet_mesh.py` (superfície de revolução em forma de gota com normais analíticas `vn` e UVs `vt`) para as partículas de água e sangue (P4 #37 e #38). Licença: domínio público / original do projeto.
