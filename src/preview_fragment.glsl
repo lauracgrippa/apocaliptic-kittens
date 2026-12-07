@@ -60,27 +60,52 @@ void main() {
         return;
     }
 
+    if (uSmoke == 4) {
+        // Ceu apocaliptico estilo DOOM: horizonte sangue-ferrugem, nuvens tempestuosas e sol baixo.
+        vec3 dir = normalize(vWorldPos - uCameraPosition);
+        float h = clamp(dir.y, -0.08, 1.0);
+        vec3 horizonCol = vec3(0.46, 0.14, 0.06);
+        vec3 midCol     = vec3(0.20, 0.07, 0.06);
+        vec3 zenithCol  = vec3(0.05, 0.03, 0.05);
+        vec3 sky = mix(horizonCol, midCol, smoothstep(-0.02, 0.28, h));
+        sky = mix(sky, zenithCol, smoothstep(0.22, 0.85, h));
+        // Nuvens tempestuosas procedurais em movimento lento (paleta DOOM).
+        float az = atan(dir.z, dir.x);
+        float c1 = sin(az * 5.0 + uTime * 0.06 + dir.y * 9.0);
+        float c2 = cos(az * 9.0 - uTime * 0.04 + dir.y * 14.0);
+        float clouds = smoothstep(-0.15, 0.75, 0.5 * (c1 + c2)) * (1.0 - smoothstep(0.45, 0.95, h));
+        sky = mix(sky, vec3(0.32, 0.10, 0.06), clouds * 0.48);
+        // Halo solar apocaliptico na direcao do sol.
+        float sunAmt = max(dot(dir, normalize(uSunDirection)), 0.0);
+        sky += vec3(0.85, 0.36, 0.12) * pow(sunAmt, 36.0) + vec3(0.30, 0.09, 0.04) * pow(sunAmt, 6.0);
+        sky = floor(sky * 26.0) / 26.0;
+        FragColor = vec4(pow(max(sky, vec3(0.0)), vec3(1.0 / 2.2)), 1.0);
+        return;
+    }
+
     vec3 n=normalize(vWorldNormal);
     vec3 l=normalize(uSunDirection);
     vec3 v=normalize(uCameraPosition-vWorldPos);
     vec2 uv=(uBoxUV?boxUV():vUV)*uTile;
     // Every object samples a 2D texture (its own image, a color atlas or data/detalhe.png).
-    vec3 tex=texture(uTexture,uv).rgb;
+    vec4 texel=texture(uTexture,uv);
+    if (uSmoke == 3 && texel.a < 0.5) discard;
+    vec3 tex=texel.rgb;
 
-    // Blinn-Phong: ambiente + difusa (Lambert) + especular com o half-vector.
-    vec3 ambient=vec3(.23,.26,.32);
-    float diffuse=max(dot(n,l),0.0);
+    // Blinn-Phong com iluminacao apocaliptica quente (paleta DOOM de alto contraste).
+    vec3 ambient=vec3(.24,.19,.18);
+    float diffuse=(uSmoke == 3) ? abs(dot(n,l)) : max(dot(n,l),0.0);
     vec3 h=normalize(l+v);
-    float specular=diffuse>0.0?pow(max(dot(n,h),0.0),24.0):0.0;
-    vec3 light=ambient+vec3(.58,.58,.50)*diffuse;
-    // Local emergency lamp pools, giving the concrete/brick passage a sci-fi look.
-    float redLamp=(.5+.5*cos(vWorldPos.z*1.22))*exp(-abs(abs(vWorldPos.x)-8.6)*.40);
-    light+=vec3(.29,.025,.018)*redLamp;
-    vec3 result=uColor*tex*light+vec3(.30,.29,.25)*specular;
+    float specular=(uSmoke != 3 && diffuse>0.0)?pow(max(dot(n,h),0.0),24.0):0.0;
+    vec3 light=ambient+vec3(.70,.56,.44)*diffuse;
+    // Reflexos avermelhados discretos nas galerias do Campus em ruinas.
+    float redLamp=(.5+.5*cos(vWorldPos.z*.55))*exp(-abs(abs(vWorldPos.x)-6.5)*.30);
+    light+=vec3(.20,.035,.018)*redLamp;
+    vec3 result=uColor*tex*light+vec3(.28,.22,.17)*specular;
 
     float d=length(vWorldPos-uCameraPosition);
-    float fog=clamp((d-10.0)/40.0,0.0,.83);
-    result=mix(result,vec3(.080,.098,.123),fog);
+    float fog=clamp((d-16.0)/56.0,0.0,.78);
+    result=mix(result,vec3(.20,.085,.065),fog);
     result=floor(result*26.0)/26.0;
     FragColor=vec4(pow(max(result,vec3(0.0)),vec3(1.0/2.2)),uAlpha);
 }
